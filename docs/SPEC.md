@@ -12,7 +12,7 @@ The browser prototype (`sniper-ops.html`, Three.js r160) proved the core loop: a
 
 - Native performance: 144 fps at 1440p on a mid-range GPU (RTX 3060 / RX 6600 class), 60 fps at 1080p on integrated graphics in the Low preset.
 - Raw, unsmoothed mouse input with OS-level cursor grab, so scoped aiming never stutters.
-- A deterministic 120 Hz simulation: the same seed and inputs always produce the same mission, so ballistics and AI are unit-testable and replays are possible.
+- A deterministic 120 Hz simulation: the same seed and inputs always produce the same mission on the same build and platform, so ballistics and AI are unit-testable and replays are possible. Cross-platform bit-identical replays are a post-1.0 goal (see Scope for a solo build).
 - Data-driven content: levels, weapons, upgrades and environments live in RON files, so a designer adds a level without touching Rust.
 - Ten campaign levels across six environment themes, plus a free-play Shooting Range.
 
@@ -63,9 +63,12 @@ Build on Bevy 0.20, released October 8, 2026 ([release notes](https://bevy.org/n
 
 The game is a set of Bevy plugins over one ECS world. Input and the camera run once per rendered frame; everything that decides an outcome (wind, AI, bullets, hits, mission rules) runs in `FixedUpdate` at 120 Hz on a time scale the bullet cam can slow. Rendering never feeds back into the simulation.
 
-&#91;embedded content: frame schedule · 4 stages, 7 game states\]
+**Frame schedule**
 
-The highlighted column is the deterministic core: given the same seed and input log it always produces the same mission.
+1. `PreUpdate`: read raw input, update cursor grab.
+2. `Update`: aim, zoom, breath; animation, FX, audio, UI.
+3. `FixedUpdate` (120 Hz, virtual time): wind, AI, projectiles, hits, mission rules. This is the deterministic core: given the same seed and input log it always produces the same mission.
+4. `PostUpdate`: write the camera transform (aim + sway + recoil) before transform propagation.
 
 | Plugin | Owns | Schedule |
 | --- | --- | --- |
@@ -84,7 +87,7 @@ The highlighted column is the deterministic core: given the same seed and input 
 
 **Rules**
 
-- Game flow is a Bevy `States` enum (`Boot`, `Menu`, `Briefing`, `Playing`, `Paused`, `BulletCam`, `Summary`); every level entity carries `StateScoped(Playing)` so leaving a mission despawns it and frees GPU memory.
+- Game flow is a Bevy `States` enum `AppState` (`Boot`, `Menu`, `Briefing`, `InMission`, `Summary`) with a `SubStates` enum `MissionState` (`Playing`, `Paused`, `BulletCam`) that exists only while `AppState::InMission`. Every level entity is scoped to `AppState::InMission`, so pausing or entering the bullet cam never despawns the level; leaving the mission despawns it and frees GPU memory. Simulation systems run in `MissionState::Playing` and `MissionState::BulletCam`, not `Paused`.
 - `Time<Fixed>` is set to 120 Hz; `Time<Virtual>` relative speed carries the bullet cam's slow motion; frame time is clamped to 100 ms and at most 16 fixed steps run per frame.
 - Systems talk through events (`ShotFired`, `ProjectileHit`, `TargetKilled`, `CivilianHit`, `AlertRaised`, `MissionEnded`), never by reaching into another plugin's components.
 
@@ -133,18 +136,19 @@ The two new rifles open new play styles: the Mk 22 is the late-game all-rounder,
 
 ## AI, characters & animation
 
-Every person is an entity with a `Humanoid` component, a skinned glTF rig, an `AnimationGraph` blending Idle, Walk, Run, Crouch, Aim and Death, and logical hitboxes that follow the animated head bone. AI runs in `FixedUpdate`; animation runs in `Update` on scaled time so slow motion slows everyone.
+Every person is an entity with a `Humanoid` component, a skinned glTF rig, an `AnimationGraph` blending Idle, Walk, Run, Crouch, Aim and Death, and logical hitboxes computed from the AI state, as in the prototype. AI and hitboxes run in `FixedUpdate`; animation runs in `Update` on scaled time so slow motion slows everyone, and it is purely visual: it never moves a hitbox.
 
 **Assets**
 
-- Licence characters rather than reuse the prototype's three.js sample rigs. Target: 4 hostile body variants (light, plate-armored, ghillie, tactical with helmet) and 8 civilian variants, Mixamo-compatible skeletons, 15–25k triangles, 2k PBR textures, 3 LODs.
-- Animation set per rig: idle, walk, run, crouch-idle, crouch-walk, aim-rifle, look-around, panic-run, and two death falls. Root motion off; the AI drives position.
+- Replace the prototype's three.js sample rigs with free, CC0-licensed characters (see Asset sourcing). Version 1 target: 2 hostile variants (light, plate-armored) and 4 civilian variants on one shared skeleton, tinted per instance; hostile variants get the red identification element as a material or attachment. More variants, LODs and higher-fidelity rigs come after 1.0.
+- Animation set per rig: idle, walk, run, crouch-idle, crouch-walk, aim-rifle, look-around, panic-run, and two death falls, retargeted onto the shared skeleton if the source pack lacks some. Root motion off; the AI drives position.
 - Hostiles carry a real weapon mesh attached to the right-hand bone and a red identification element (vest panel or armband) required by the rules.
 
 **Hitboxes**
 
-- Head: sphere, radius 0.15 m, centred between `Head` and `HeadTop_End` bones, refreshed each frame after animation.
-- Body: capsule from pelvis to neck, radius 0.24 m. Limbs count as body hits.
+- Head: sphere, radius 0.15 m, at a fixed offset above the character's position: 1.62 m standing, 1.05 m crouched (the prototype never lowered it when crouching; the rebuild does).
+- Body: box 0.52 m wide and deep, from the feet to 0.12 m below the head centre, matching the prototype. Limbs count as body hits.
+- Hitboxes are updated in `FixedUpdate` from the AI state, never from animated bones, so hits are deterministic.
 - Armor: plate-armored hostiles take 2 body hits (1 with the AWM, Mk 22 or M82). Headshots always kill.
 
 **Hostile states**
@@ -183,8 +187,8 @@ Each level is generated from a seed plus a hand-tuned RON layout: the generator 
 
 **Assets and materials**
 
-- Replace the prototype's canvas facades with authored trim sheets: 6 facade families (brick, concrete, glass curtain wall, stucco, metal cladding, panel), each with albedo, normal, ORM and an emissive interior mask; KTX2/UASTC.
-- Parallax-mapped interior cards behind windows (one shader, 16 room variants) so lit windows show depth at 16x zoom.
+- Replace the prototype's canvas facades with CC0 PBR textures (ambientCG, Poly Haven) for 6 facade families (brick, concrete, glass curtain wall, stucco, metal cladding, panel), with a procedural window/emissive mask generated at load. KTX2/UASTC baking is deferred until load times need it.
+- Parallax-mapped interior cards behind windows are deferred past 1.0; v1 uses flat lit-window cards.
 - Modular props: cars (6 models), cranes (tower and gantry), shipping containers (4 sizes), streetlights (2), trees (4), rooftop kit (AC, vents, tanks, antennas, solar panels).
 
 **Lighting and post per environment**
@@ -235,7 +239,7 @@ The prototype's biggest complaint was choppy aim, so input is read raw and appli
 
 ## Audio
 
-Keep the prototype's synthesized sounds as a fallback and a sound-design starting point, but ship recorded and layered samples for the rifles. Kira runs four mixer tracks (Weapons, World, UI, Music) with a shared convolution-style reverb send and a delay-based distance echo.
+Version 1 ships the prototype's synthesized sounds (ported to `fundsp`) plus CC0 recorded samples where they clearly beat synthesis (see Asset sourcing). Layered per-weapon recordings come after 1.0. Kira runs four mixer tracks (Weapons, World, UI, Music) with a shared convolution-style reverb send and a delay-based distance echo.
 
 | Sound | Source | Behaviour |
 | --- | --- | --- |
@@ -345,7 +349,7 @@ LevelDef(
 **Workspace layout**
 
 ```
-overwatch/
+sniper-ops/
 ├─ Cargo.toml            (workspace)
 ├─ crates/
 │  ├─ ow_core/           sim types, ballistics, wind field, RNG — no Bevy, unit-tested
@@ -354,6 +358,7 @@ overwatch/
 │  ├─ ow_ui/             menus, HUD, armory, settings (Bevy UI + Feathers)
 │  └─ ow_app/            binary: window, plugin wiring, platform glue
 ├─ xtask/                asset baking, packaging, save import
+├─ reference/            browser prototype (sniper-ops.html)
 ├─ assets/
 │  ├─ data/              weapons.ron, upgrades.ron, environments.ron, levels/*.ron
 │  ├─ models/ textures/ audio/ shaders/
@@ -365,29 +370,80 @@ Keeping `ow_core` free of Bevy lets ballistics, wind and scoring run in plain `c
 **Testing**
 
 - Ballistics golden tests: for every weapon, drop and drift at 100 m steps to 1,200 m must match the stored table within 1 mm, and the 100 m zero must hold within 0.5 mm.
-- Determinism: a recorded input log replayed with the same seed must produce the same hits, kills and score on Windows, macOS and Linux CI runners.
+- Determinism: a recorded input log replayed with the same seed must produce the same hits, kills and score (Linux CI; cross-platform comparison is post-1.0).
 - Spawn visibility: for every level and 100 seeds, every spawned hostile has head and chest line of sight from the nest at spawn.
 - AI property tests: hostiles never leave their spot bounds; civilians never leave sidewalks; alert always ends after 10 s.
-- Performance gate: an automated flythrough per level on a reference machine fails CI if the 99th-percentile frame time exceeds 8 ms on High at 1440p.
+- Performance check: a scripted flythrough per level, run manually before each release, reports the 99th-percentile frame time (target under 8 ms on High at 1440p on the reference GPU). Not a CI gate.
 - Input latency check: a scripted mouse delta must move the camera in the same rendered frame.
 
 **Milestones**
 
-&#91;embedded content: build roadmap · 6 phases, 6 gates\]
+Each milestone ends in something playable. The feel slice comes before any art so input latency, scope and ballistics are locked early.
 
-The slice in phase 2 comes before any art so feel (input latency, scope, ballistics) is locked early; durations depend on team size, which is an open question for planning.
+| # | Milestone | Scope | Gate |
+| --- | --- | --- | --- |
+| 1 | Foundation | Cargo workspace, toolchain pin, build profiles, Linux CI (fmt, clippy, tests, `wasm32` build check), RON loading for weapons and levels | Empty window opens on desktop and web |
+| 2 | Core simulation | `ow_core`: fixed-step ballistics, zeroing, drop tables, wind field, seeded RNG, scoring, credits, economy simulation | Golden ballistics tests pass; economy pacing tuned |
+| 3 | Feel slice | Grey-box Level 1: raw mouse, scope and mil-dots, sway, breath, recoil, real projectiles against boxes, Timed mode with capsule targets | Feel signed off by playtest |
+| 4 | Prototype parity (release 0.1) | Levels 1–4, both modes, AI, civilians, spotter, bullet cam, menus, armory, save/settings, synthesized audio | Rust build replaces the browser prototype |
+| 5 | Looks (release 0.2) | Environment lighting, CC0 characters and textures, fog, night vision | Levels 1–4 at v1 visual quality |
+| 6 | New content (one release per level) | Levels 5, 7, 10, 6, 9, 8 in that order; Mk 22, subsonic rifle, Thermal Optic, Wind Meter; Shooting Range; stars | All acceptance criteria met: 1.0 |
+| 7 | Ship | Web build published, browser save import, packaging for Windows, macOS, Linux | Release |
 
 **Acceptance criteria for 1.0**
 
 - [ ] All 10 levels completable in both supported modes, each with 3 stars earnable.
 - [ ] Six rifles and seven upgrades purchasable, each changing play as specified.
-- [ ] 144 fps High at 1440p on the reference GPU; 60 fps Low at 1080p on integrated graphics.
+- [ ] 144 fps High at 1440p on the reference GPU; 60 fps Low at 1080p on integrated graphics (measured manually).
 - [ ] Raw mouse input with no frame of camera lag; no stutter during scope zoom.
 - [ ] Browser-prototype saves import correctly.
 - [ ] Web build runs in current Chrome, Edge and Firefox with WebGPU.
 
+## Scope for a solo build
+
+The game is built by one developer working with Claude, with no team, studio budget or QA. The rules:
+
+- Claude writes most code, data files and tests; the developer playtests, signs off on feel and makes design calls.
+- Content must be text or code wherever possible (RON, shaders, procedural geometry) so it can be reviewed and changed in diffs.
+- Ship playable releases at milestones 4, 5 and every new level, rather than one large 1.0 drop.
+- Deferred past 1.0: cross-platform bit-identical replays, GPU performance gate in CI, dynamic resolution, parallax window interiors, gamepad, Tracy profiling, KTX2 baking, layered recorded rifle audio, extra character variants and LODs.
+
+## Asset sourcing
+
+Version 1 uses only free assets with licences that allow commercial use and redistribution in this repository, preferring CC0 so no attribution is required.
+
+| Need | Primary source | Licence |
+| --- | --- | --- |
+| Characters and animation | Quaternius (Universal Animation Library and character packs), KayKit (character animations incl. rifle shooting) | CC0 |
+| Textures (facades, ground, props) | ambientCG, Poly Haven | CC0 |
+| HDRI skies | Poly Haven | CC0 |
+| Props (cars, crates, containers, rooftop kit) | Quaternius, Kenney, Poly Haven; procedural geometry otherwise | CC0 |
+| Rifle and impact sounds | OpenGameArt CC0 firearm packs; synthesized fallback | CC0 |
+| Ambience | Freesound, filtered to CC0 only | CC0 |
+
+**Rules**
+
+- Every imported file is listed in `assets/CREDITS.md` with source URL, author, licence, download date and any modification.
+- No Mixamo raw files in the repository: Adobe's terms forbid redistributing raw character or animation files, and the repository would do exactly that.
+- No assets from the prototype's three.js sample set (`Soldier.glb`, `Michelle.glb`), whose licence does not clearly cover this use.
+- Stylised CC0 characters set the v1 look; materials and lighting keep a grounded, desaturated palette so they sit in the city.
+
+## Clarifications from the prototype
+
+- Civilian casualty limit: the mission fails when casualties reach the limit (`casualties >= limit`). A limit of 1 means the first casualty fails.
+- The prototype seeds only the city layout (`id × 7919 + 101`); AI, wind, spawns and hip-fire spread used unseeded randomness. Full determinism is new work in the rebuild.
+- The prototype reference lives at `reference/sniper-ops.html`.
+
+## Open questions
+
+- Spotting hostile in Kill Count mode, which has no timer: proposed penalty is an immediate reinforcement wave.
+- Level 6: when RPG teams appear and what "set" means (proposed: staggered appearance every 20–30 s; "set" = reached the firing position and started the 25 s fuse).
+- Level 7: whether the 550–750 m range is horizontal or slant (proposed: slant, which is what the rangefinder shows).
+- Lighting specs for Desert day (Level 5) and Dawn (Level 9), and the combined Night + Rain / Night storm themes (Levels 8, 10).
+- Economy: the first-clear bonus makes the AWM affordable before Level 4 and the M82 around Level 5, earlier than intended; tune with the economy simulation in milestone 2.
+- Final title: "Overwatch" is a Blizzard trademark; rename before any public release.
+
 ## Sources
 
 - [Bevy 0.20 release notes](https://bevy.org/news/bevy-0-20/), October 8, 2026: engine version, UASTC texture guidance, web limitations.
-- Prototype reference: `sniper-ops.html` (Three.js r160 build), for all carried-over tuning values.
-
+- Prototype reference: `reference/sniper-ops.html` (Three.js r160 build), for all carried-over tuning values.
