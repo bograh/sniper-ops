@@ -1,0 +1,54 @@
+{
+  "skills": {
+    "bevy-ecs": {
+      "commit": "93d39af1870675611f2542b4aa417cd42b2314a0",
+      "computedHash": "c5861f1fb451691cad61d25a1230b8b44d458cc3dc8d7aab52be45f5d837b174",
+      "skillPath": "skills/other-engines/bevy-ecs/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    },
+    "bevy-ui": {
+      "commit": "475ed421de043b0a8c1d248243f1e937962dfd02",
+      "computedHash": "a1201f01f8e6367f9643a9789c9228e8b85a3dd752120d3f5935a9bc4bc774a9",
+      "skillPath": "skills/bevy-ui/SKILL.md",
+      "source": "chrisgliddon/bevy-skills",
+      "sourceType": "github"
+    },
+    "create-game-assets": {
+      "commit": "93d39af1870675611f2542b4aa417cd42b2314a0",
+      "computedHash": "7695d01f84a543fea3b8806e115ad9da32744a79df271aa377427f6a28a40931",
+      "skillPath": "skills/disciplines/create-game-assets/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    },
+    "fps-shooter": {
+      "commit": "93d39af1870675611f2542b4aa417cd42b2314a0",
+      "computedHash": "b3e440060bbbeb1a3b0a6fc3b9db8e12acdeaaab99d436427ba1a9d93bc826e1",
+      "skillPath": "skills/genres/fps-shooter/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    },
+    "game-ai": {
+      "commit": "93d39af1870675611f2542b4aa417cd42b2314a0",
+      "computedHash": "f8e19076e9f79447fc94b553c656d15e8461e21d896e7d22b53c45a18c6e6bc6",
+      "skillPath": "skills/disciplines/game-ai/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    },
+    "game-feel": {
+      "commit": "93d39af1870675611f2542b4aa417cd42b2314a0",
+      "computedHash": "7b028b48ac7ed34951296f0d0265283f097dff0a6165441caae6135c9b9d7a2d",
+      "skillPath": "skills/disciplines/game-feel/SKILL.md",
+      "source": "gamedev-skills/awesome-gamedev-agent-skills",
+      "sourceType": "github"
+    },
+    "rust-best-practices": {
+      "commit": "f2cb3f798b42e63b17e0c97be3b70f83a2a46e0d",
+      "computedHash": "7e12e68aa50152eb7ba9ea1f88ca5380c846ea0175f8ab6788bb79b7faf12ca0",
+      "skillPath": "skills/rust-best-practices/SKILL.md",
+      "source": "apollographql/skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
