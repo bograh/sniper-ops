@@ -434,12 +434,15 @@ Version 1 uses only free assets with licences that allow commercial use and redi
 - The prototype seeds only the city layout (`id × 7919 + 101`); AI, wind, spawns and hip-fire spread used unseeded randomness. Full determinism is new work in the rebuild.
 - The prototype reference lives at `reference/sniper-ops.html`.
 
+## Design decisions (approved Dec 3, 2026)
+
+- Spotting hostile in Kill Count mode, which has no timer: the penalty is an immediate reinforcement wave.
+- Level 6: RPG teams appear staggered every 20–30 s; a team is "set" once it reaches its firing position, which starts its 25 s fuse.
+- Level 7: the 550–750 m range is slant range, which is what the rangefinder shows.
+
 ## Open questions
 
-- Spotting hostile in Kill Count mode, which has no timer: proposed penalty is an immediate reinforcement wave.
-- Level 6: when RPG teams appear and what "set" means (proposed: staggered appearance every 20–30 s; "set" = reached the firing position and started the 25 s fuse).
-- Level 7: whether the 550–750 m range is horizontal or slant (proposed: slant, which is what the rangefinder shows).
-- Lighting specs for Desert day (Level 5) and Dawn (Level 9), and the combined Night + Rain / Night storm themes (Levels 8, 10).
+- Lighting specs for Desert day (Level 5) and Dawn (Level 9), and the combined Night + Rain / Night storm themes (Levels 8, 10). Needed by milestone 6.
 - Economy: the first-clear bonus makes the AWM affordable before Level 4 and the M82 around Level 5, earlier than intended; tune with the economy simulation in milestone 2.
 - Final title: "Overwatch" is a Blizzard trademark; rename before any public release.
 
