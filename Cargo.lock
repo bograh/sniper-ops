@@ -4395,7 +4395,7 @@ name = "ow_app"
 version = "0.1.0"
 dependencies = [
  "bevy",
- "ow_core",
+ "ow_game",
 ]
 
 [[package]]
@@ -4408,6 +4408,17 @@ dependencies = [
  "ron",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "ow_game"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "ow_core",
+ "rand",
+ "rand_chacha",
+ "web-sys",
 ]
 
 [[package]]

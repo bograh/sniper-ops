@@ -1,4 +1,4 @@
-// Scoring and credit economy. Scoring values are the prototype's; the economy was
+// Scoring, credit economy and mission timing. Scoring values are the prototype's; the economy was
 // tuned on 2026-12-31 with `cargo run -p ow_core --example economy_report` so that,
 // buying in order, the AWM is affordable after Level 4 and the M82 after Level 7.
 RulesDef(
@@ -15,5 +15,11 @@ RulesDef(
         first_clear_bonus_per_level: 250,
         fail_rate: 0.15,
         star_bonus: 500,
+    ),
+    // Seconds between a mission being decided and the summary (prototype values).
+    mission: (
+        win_delay_s: 1.4,
+        fail_delay_s: 1.5,
+        timeout_delay_s: 0.5,
     ),
 )

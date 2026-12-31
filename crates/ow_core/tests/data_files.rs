@@ -6,6 +6,7 @@ use ow_core::economy::EconomyRules;
 use ow_core::scoring::ScoringRules;
 
 const RULES: &str = include_str!("../../../assets/data/rules.ron");
+const FEEL: &str = include_str!("../../../assets/data/feel.ron");
 
 #[test]
 fn embedded_data_loads() {
@@ -52,7 +53,7 @@ fn unknown_field_is_a_parse_error() {
     let upgrades = include_str!("../../../assets/data/upgrades.ron");
     let bad =
         include_str!("../../../assets/data/levels/01_harbor_overlook.ron").replace("pay: 1.0", "pay: 1.0, payy: 2.0");
-    match GameData::from_ron(weapons, upgrades, RULES, &[("bad.ron", &bad)]) {
+    match GameData::from_ron(weapons, upgrades, RULES, FEEL, &[("bad.ron", &bad)]) {
         Err(DataError::Parse { file, message }) => {
             assert_eq!(file, "bad.ron");
             assert!(message.contains("payy"), "{message}");
@@ -68,7 +69,7 @@ fn validation_reports_rule_violations() {
     let bad = include_str!("../../../assets/data/levels/01_harbor_overlook.ron")
         .replace("range: (80.0, 150.0)", "range: (150.0, 80.0)")
         .replace("limit: 2", "limit: 0");
-    match GameData::from_ron(weapons, upgrades, RULES, &[("bad.ron", &bad)]) {
+    match GameData::from_ron(weapons, upgrades, RULES, FEEL, &[("bad.ron", &bad)]) {
         Err(DataError::Invalid(errors)) => {
             assert_eq!(errors.len(), 2, "{errors:?}");
             assert!(errors[0].contains("range"));
@@ -106,7 +107,7 @@ fn rules_match_the_decided_tuning() {
 fn load_with_rules(rules: &str) -> Result<GameData, DataError> {
     let weapons = include_str!("../../../assets/data/weapons.ron");
     let upgrades = include_str!("../../../assets/data/upgrades.ron");
-    GameData::from_ron(weapons, upgrades, rules, &[])
+    GameData::from_ron(weapons, upgrades, rules, FEEL, &[])
 }
 
 #[test]
@@ -145,7 +146,7 @@ fn load_with_level(from: &str, to: &str) -> Result<GameData, DataError> {
     let upgrades = include_str!("../../../assets/data/upgrades.ron");
     let level = include_str!("../../../assets/data/levels/01_harbor_overlook.ron");
     assert!(level.contains(from), "level 1 no longer contains {from}");
-    GameData::from_ron(weapons, upgrades, RULES, &[("bad.ron", &level.replace(from, to))])
+    GameData::from_ron(weapons, upgrades, RULES, FEEL, &[("bad.ron", &level.replace(from, to))])
 }
 
 #[test]
@@ -154,7 +155,7 @@ fn weapon_that_cannot_reach_past_the_drop_table_fails_validation() {
     let upgrades = include_str!("../../../assets/data/upgrades.ron");
     assert!(weapons.contains("drag: 0.13,"));
     let bad = weapons.replacen("drag: 0.13,", "drag: 13.0,", 1);
-    let errors = invalid_errors(GameData::from_ron(&bad, upgrades, RULES, &[]));
+    let errors = invalid_errors(GameData::from_ron(&bad, upgrades, RULES, FEEL, &[]));
     assert_eq!(errors.len(), 1, "{errors:?}");
     assert!(errors[0].starts_with("weapon m24:"), "{errors:?}");
 }
@@ -190,4 +191,74 @@ fn negative_kill_base_fails_validation() {
     let errors = invalid_errors(load_with_rules(&RULES.replace("kill_base: 100", "kill_base: -1")));
     assert_eq!(errors.len(), 1, "{errors:?}");
     assert!(errors[0].starts_with("rules:"), "{errors:?}");
+}
+
+fn load_with_feel(feel: &str) -> Result<GameData, DataError> {
+    let weapons = include_str!("../../../assets/data/weapons.ron");
+    let upgrades = include_str!("../../../assets/data/upgrades.ron");
+    GameData::from_ron(weapons, upgrades, RULES, feel, &[])
+}
+
+#[test]
+fn feel_matches_prototype() {
+    use ow_core::feel::{BreathMode, Smoothing};
+    let feel = GameData::embedded().unwrap().feel;
+    assert_eq!(feel.camera.base_fov_deg, 70.0);
+    assert_eq!(feel.mouse.rad_per_count, 0.0021);
+    assert_eq!(feel.mouse.smoothing, Smoothing::Off);
+    assert_eq!(feel.scope.magnifications, vec![2, 4, 8, 12, 16]);
+    assert_eq!((feel.sway.scoped_rad, feel.sway.hip_rad), (0.0017, 0.0007));
+    assert_eq!((feel.sway.yaw.len(), feel.sway.pitch.len()), (3, 3));
+    assert!(feel.sway.pitch[2].breathing && !feel.sway.pitch[0].breathing);
+    assert_eq!(feel.breath.mode, BreathMode::Hold);
+    assert_eq!((feel.breath.hold_s, feel.breath.refill_s), (4.0, 3.5));
+    assert_eq!((feel.recoil.scoped_rad, feel.recoil.hip_rad), (0.016, 0.04));
+    assert_eq!(feel.shot.hip_cone_rad, 0.007);
+}
+
+#[test]
+fn unknown_feel_field_is_a_parse_error() {
+    let bad = FEEL.replace("hold_s: 4.0", "hold_s: 4.0, hold_ss: 1.0");
+    match load_with_feel(&bad) {
+        Err(DataError::Parse { file, message }) => {
+            assert_eq!(file, "feel.ron");
+            assert!(message.contains("hold_ss"), "{message}");
+        }
+        other => panic!("expected parse error, got {other:?}"),
+    }
+}
+
+#[test]
+fn bad_feel_values_fail_validation() {
+    let bad = FEEL
+        .replace("magnifications: [2, 4, 8, 12, 16]", "magnifications: [2, 8, 4, 12, 16]")
+        .replace("hold_s: 4.0", "hold_s: 0.0")
+        .replace("pitch_max_deg: 34.0", "pitch_max_deg: -5.0");
+    let errors = invalid_errors(load_with_feel(&bad));
+    assert_eq!(errors.len(), 3, "{errors:?}");
+    assert!(errors.iter().all(|e| e.starts_with("feel:")), "{errors:?}");
+}
+
+#[test]
+fn data_read_from_disk_matches_embedded() {
+    let from_disk =
+        GameData::from_dir(std::path::Path::new(ow_core::SOURCE_DATA_DIR)).unwrap_or_else(|e| panic!("{e}"));
+    assert_eq!(from_disk, GameData::embedded().unwrap());
+}
+
+#[test]
+fn missing_data_dir_names_the_file() {
+    match GameData::from_dir(std::path::Path::new("/nonexistent")) {
+        Err(DataError::Parse { file, .. }) => assert_eq!(file, "levels/"),
+        other => panic!("expected parse error, got {other:?}"),
+    }
+}
+
+#[test]
+fn mission_delays_match_prototype() {
+    let m = GameData::embedded().unwrap().rules.mission;
+    assert_eq!((m.win_delay_s, m.fail_delay_s, m.timeout_delay_s), (1.4, 1.5, 0.5));
+    let errors = invalid_errors(load_with_rules(&RULES.replace("win_delay_s: 1.4", "win_delay_s: -1.0")));
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(errors[0].contains("mission.win_delay_s"), "{errors:?}");
 }

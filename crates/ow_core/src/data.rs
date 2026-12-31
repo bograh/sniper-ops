@@ -6,6 +6,8 @@ use serde::Deserialize;
 
 use crate::ballistics::{DROP_TABLE_MAX_M, FIXED_DT};
 use crate::economy::EconomyRules;
+use crate::feel::FeelDef;
+use crate::mission::MissionRules;
 use crate::scoring::ScoringRules;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -152,12 +154,13 @@ pub struct LevelDef {
     pub brief: String,
 }
 
-/// Scoring and credit rules (`rules.ron`).
+/// Scoring, credit and mission rules (`rules.ron`).
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RulesDef {
     pub scoring: ScoringRules,
     pub economy: EconomyRules,
+    pub mission: MissionRules,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -166,6 +169,7 @@ pub struct GameData {
     pub upgrades: Vec<UpgradeDef>,
     pub levels: Vec<LevelDef>,
     pub rules: RulesDef,
+    pub feel: FeelDef,
 }
 
 #[derive(Debug)]
@@ -194,7 +198,13 @@ fn parse<T: serde::de::DeserializeOwned>(file: &str, text: &str) -> Result<T, Da
 
 impl GameData {
     /// Parses and validates game data. `levels` is a list of (file name, RON text).
-    pub fn from_ron(weapons: &str, upgrades: &str, rules: &str, levels: &[(&str, &str)]) -> Result<Self, DataError> {
+    pub fn from_ron(
+        weapons: &str,
+        upgrades: &str,
+        rules: &str,
+        feel: &str,
+        levels: &[(&str, &str)],
+    ) -> Result<Self, DataError> {
         let data = GameData {
             weapons: parse("weapons.ron", weapons)?,
             upgrades: parse("upgrades.ron", upgrades)?,
@@ -203,6 +213,7 @@ impl GameData {
                 .map(|(file, text)| parse(file, text))
                 .collect::<Result<_, _>>()?,
             rules: parse("rules.ron", rules)?,
+            feel: parse("feel.ron", feel)?,
         };
         let errors = data.validate();
         if errors.is_empty() {
@@ -347,6 +358,17 @@ impl GameData {
                 errors.push(format!("rules: {name} must be between 0 and 1"));
             }
         }
+        let m = &self.rules.mission;
+        for (name, value) in [
+            ("win_delay_s", m.win_delay_s),
+            ("fail_delay_s", m.fail_delay_s),
+            ("timeout_delay_s", m.timeout_delay_s),
+        ] {
+            if !(value.is_finite() && value >= 0.0) {
+                errors.push(format!("rules: mission.{name} must be finite and >= 0"));
+            }
+        }
+        errors.extend(self.feel.validate());
         errors
     }
 }

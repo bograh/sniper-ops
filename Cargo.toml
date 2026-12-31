@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/ow_core", "crates/ow_app"]
+members = ["crates/ow_core", "crates/ow_game", "crates/ow_app"]
 
 [workspace.package]
 edition = "2024"
@@ -9,6 +9,7 @@ license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
 ow_core = { path = "crates/ow_core" }
+ow_game = { path = "crates/ow_game" }
 bevy = { version = "0.20", default-features = false, features = ["3d", "ui"] }
 glam = { version = "0.33", features = ["serde"] }
 rand = { version = "0.10", default-features = false }
