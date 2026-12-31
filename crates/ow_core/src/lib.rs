@@ -3,6 +3,7 @@
 
 pub mod ballistics;
 pub mod data;
+pub mod economy;
 mod embedded;
 pub mod rng;
 pub mod scoring;
