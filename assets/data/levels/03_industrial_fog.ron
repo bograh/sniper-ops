@@ -1,0 +1,17 @@
+LevelDef(
+    id: 3,
+    name: "Industrial Fog",
+    theme: "industrial",
+    environment: "fog",
+    seed: 0x0003_5D81,
+    range: (280.0, 420.0),
+    nest: (height: 58.0, facing_deg: 0.0),
+    wind: (min: 4.0, max: 9.0, gust: 2.6, shift: 0.7, erratic: false),
+    timed: (targets: 5, time_s: 180, rounds: 27),
+    contract: Some((quota: 10, initial: 4, rounds: 25)),
+    civilians: (count: 8, limit: 2),
+    hostiles: (armored: false, patrol_speed: 1.15, guard_ratio: 0.35),
+    pay: 1.6,
+    forecast: "Shifting gusts",
+    brief: "Dense fog over the rail yards and gusts that shift without warning. Elevated hostiles on crane jibs and warehouse roofs — expect heavy bullet drop.",
+)

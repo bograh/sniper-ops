@@ -1,0 +1,17 @@
+LevelDef(
+    id: 1,
+    name: "Harbor Overlook",
+    theme: "harbor",
+    environment: "day",
+    seed: 0x0001_1F2B,
+    range: (80.0, 150.0),
+    nest: (height: 24.0, facing_deg: 0.0),
+    wind: (min: 1.0, max: 3.0, gust: 0.6, shift: 0.1, erratic: false),
+    timed: (targets: 4, time_s: 120, rounds: 25),
+    contract: Some((quota: 8, initial: 3, rounds: 20)),
+    civilians: (count: 9, limit: 2),
+    hostiles: (armored: false, patrol_speed: 0.9, guard_ratio: 0.55),
+    pay: 1.0,
+    forecast: "Light, steady",
+    brief: "Clear daylight over the docks and a light breeze off the water. Hostiles hold low-rise rooftops and container stacks — some guard, some walk slow patrols.",
+)

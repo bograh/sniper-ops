@@ -1,0 +1,35 @@
+[workspace]
+resolver = "3"
+members = ["crates/ow_core", "crates/ow_app"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.97.1"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+ow_core = { path = "crates/ow_core" }
+bevy = { version = "0.20", default-features = false, features = ["3d", "ui"] }
+glam = { version = "0.33", features = ["serde"] }
+rand = { version = "0.10", default-features = false }
+rand_chacha = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+ron = "0.12"
+
+# Spec "Build profiles": fast-ish game code in dev, fully optimised dependencies.
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.web-release]
+inherits = "release"
+opt-level = "z"

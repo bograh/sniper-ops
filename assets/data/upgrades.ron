@@ -1,0 +1,10 @@
+// Upgrades apply to every rifle. Effects are implemented in code by id.
+[
+    (id: "bipod", name: "Bipod", price: 2000, description: "Cuts scope sway by 35%."),
+    (id: "suppressor", name: "Suppressor", price: 2500, description: "Quieter shots and smaller muzzle flash. Muzzle velocity -4%. Near misses alert fewer hostiles."),
+    (id: "extmag", name: "Extended Mag", price: 1800, description: "+2 rounds per magazine (+5 on semi-autos) and 20% more ammo."),
+    (id: "nv", name: "Night Vision", price: 4500, description: "Press N while scoped for light-amplified night vision."),
+    (id: "computer", name: "Ballistic Computer", price: 6000, description: "Marks the drop holdover for the lased range. Wind is still on you."),
+    (id: "thermal", name: "Thermal Optic", price: 9000, unlock_after_level: Some(7), description: "Press H while scoped: white-hot people through fog and smoke."),
+    (id: "windmeter", name: "Wind Meter", price: 3000, description: "Shows the wind at the target, not at the nest."),
+]
