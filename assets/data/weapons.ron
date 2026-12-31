@@ -1,0 +1,45 @@
+// Rifles. Prototype values for the first four; Mk 22 and the subsonic rifle are new in the rebuild.
+[
+    (
+        id: "m24", name: "M24 SWS", caliber: "7.62×51mm NATO", action: BoltAction, price: 0,
+        muzzle_velocity: 790.0, drag: 0.13, wind_k: 0.66, mag_size: 5, cycle_s: 1.1, reload_s: 2.4,
+        recoil: 1.0, sway: 1.0, max_magnification: 12, body_hits_vs_armor: 2,
+        ammo_multiplier: 1.0, heavy: 0,
+        description: "Standard-issue bolt gun. Accurate and predictable, with a 12x optic. Armored targets need two body hits.",
+    ),
+    (
+        id: "sr25", name: "SR-25 DMR", caliber: "7.62×51mm NATO", action: SemiAuto, price: 3500,
+        muzzle_velocity: 780.0, drag: 0.14, wind_k: 0.7, mag_size: 10, cycle_s: 0.32, reload_s: 2.2,
+        recoil: 0.8, sway: 1.08, max_magnification: 8, body_hits_vs_armor: 2,
+        ammo_multiplier: 1.35, heavy: 0,
+        description: "Designated marksman rifle. Fast follow-up shots and a 10-round magazine, but the optic tops out at 8x.",
+    ),
+    (
+        id: "awm", name: "AWM .338", caliber: ".338 Lapua Magnum", action: BoltAction, price: 8000,
+        muzzle_velocity: 915.0, drag: 0.085, wind_k: 0.48, mag_size: 5, cycle_s: 1.2, reload_s: 2.6,
+        recoil: 1.35, sway: 0.92, max_magnification: 16, body_hits_vs_armor: 1,
+        ammo_multiplier: 1.0, heavy: 1,
+        description: "Magnum long-range rifle. Flat trajectory, low wind drift and a 16x optic. One body hit drops armored targets.",
+    ),
+    (
+        id: "m82", name: "M82A1 .50", caliber: "12.7×99mm BMG", action: SemiAuto, price: 15000,
+        muzzle_velocity: 860.0, drag: 0.07, wind_k: 0.36, mag_size: 10, cycle_s: 0.55, reload_s: 3.0,
+        recoil: 2.3, sway: 1.2, max_magnification: 16, body_hits_vs_armor: 1, passes_thin_cover: true,
+        ammo_multiplier: 0.8, heavy: 2,
+        description: "Anti-materiel rifle. Punches through parapets, AC units and railings, shrugs off wind and kills armor outright. Heavy recoil.",
+    ),
+    (
+        id: "mk22", name: "Mk 22 ASR", caliber: ".300 Norma Magnum", action: BoltAction, price: 11000,
+        muzzle_velocity: 880.0, drag: 0.09, wind_k: 0.5, mag_size: 7, cycle_s: 1.0, reload_s: 2.5,
+        recoil: 1.2, sway: 0.95, max_magnification: 16, body_hits_vs_armor: 1,
+        ammo_multiplier: 1.0, heavy: 1, unlock_after_level: Some(6),
+        description: "Multi-caliber precision rifle. The late-game all-rounder: flat, fast-cycling for a bolt gun, 7-round magazine.",
+    ),
+    (
+        id: "vss", name: "Suppressed VSS-style", caliber: "9×39mm subsonic", action: SemiAuto, price: 6500,
+        muzzle_velocity: 300.0, drag: 0.2, wind_k: 1.4, mag_size: 20, cycle_s: 0.18, reload_s: 2.0,
+        recoil: 0.5, sway: 0.9, max_magnification: 6, body_hits_vs_armor: 2, silent_near_miss: true,
+        ammo_multiplier: 1.2, heavy: 0,
+        description: "Integrally suppressed subsonic rifle. Near-misses never alert, but the drop is steep: a close-quarters stealth tool.",
+    ),
+]

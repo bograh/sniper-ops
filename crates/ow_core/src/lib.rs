@@ -1,0 +1,7 @@
+//! Engine-free simulation core: data, ballistics, wind, randomness, scoring and
+//! economy. No Bevy dependency, so everything here runs in plain `cargo test`.
+
+pub mod data;
+mod embedded;
+
+pub use data::GameData;

@@ -1,0 +1,18 @@
+LevelDef(
+    id: 4,
+    name: "Midnight Blackout",
+    theme: "night",
+    environment: "night",
+    seed: 0x0004_7CAC,
+    range: (400.0, 550.0),
+    nest: (height: 72.0, facing_deg: 0.0),
+    wind: (min: 6.0, max: 12.0, gust: 3.4, shift: 1.2, erratic: true),
+    timed: (targets: 6, time_s: 210, rounds: 35),
+    contract: Some((quota: 12, initial: 4, rounds: 31)),
+    civilians: (count: 18, limit: 1),
+    hostiles: (armored: true, patrol_speed: 1.35, guard_ratio: 0.3),
+    parapets: true,
+    pay: 2.2,
+    forecast: "Strong, erratic",
+    brief: "Grid blackout at extreme range with strong, erratic winds. Hostiles wear plate armor: headshot or two body hits. The streets are crowded — one civilian casualty aborts the mission.",
+)
