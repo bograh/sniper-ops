@@ -42,7 +42,7 @@ fn main() {
 fn setup(mut commands: Commands, data: Res<Data>) {
     commands.spawn(Camera3d::default());
     commands.spawn(Text::new(format!(
-        "Sniper Ops — foundation build\n{} levels, {} rifles loaded",
+        "Sniper Ops - foundation build\n{} levels, {} rifles loaded",
         data.levels.len(),
         data.weapons.len()
     )));
