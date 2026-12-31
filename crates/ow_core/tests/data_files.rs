@@ -132,3 +132,62 @@ fn unknown_rules_field_is_a_parse_error() {
         other => panic!("expected parse error, got {other:?}"),
     }
 }
+
+fn invalid_errors(result: Result<GameData, DataError>) -> Vec<String> {
+    match result {
+        Err(DataError::Invalid(errors)) => errors,
+        other => panic!("expected validation errors, got {other:?}"),
+    }
+}
+
+fn load_with_level(from: &str, to: &str) -> Result<GameData, DataError> {
+    let weapons = include_str!("../../../assets/data/weapons.ron");
+    let upgrades = include_str!("../../../assets/data/upgrades.ron");
+    let level = include_str!("../../../assets/data/levels/01_harbor_overlook.ron");
+    assert!(level.contains(from), "level 1 no longer contains {from}");
+    GameData::from_ron(weapons, upgrades, RULES, &[("bad.ron", &level.replace(from, to))])
+}
+
+#[test]
+fn weapon_that_cannot_reach_past_the_drop_table_fails_validation() {
+    let weapons = include_str!("../../../assets/data/weapons.ron");
+    let upgrades = include_str!("../../../assets/data/upgrades.ron");
+    assert!(weapons.contains("drag: 0.13,"));
+    let bad = weapons.replacen("drag: 0.13,", "drag: 13.0,", 1);
+    let errors = invalid_errors(GameData::from_ron(&bad, upgrades, RULES, &[]));
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(errors[0].starts_with("weapon m24:"), "{errors:?}");
+}
+
+#[test]
+fn negative_gust_fails_validation() {
+    let level = include_str!("../../../assets/data/levels/01_harbor_overlook.ron");
+    let gust = &level[level.find("gust: ").unwrap()..];
+    let gust = &gust[..gust.find(',').unwrap()];
+    let errors = invalid_errors(load_with_level(gust, "gust: -1.0"));
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(errors[0].contains("gust"), "{errors:?}");
+}
+
+#[test]
+fn nan_pay_fails_validation() {
+    let errors = invalid_errors(load_with_level("pay: 1.0", "pay: NaN"));
+    assert!(
+        errors.iter().any(|e| e.starts_with("level 1:") && e.contains("pay")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn negative_fail_rate_fails_validation() {
+    let errors = invalid_errors(load_with_rules(&RULES.replace("fail_rate: 0.15", "fail_rate: -0.1")));
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(errors[0].starts_with("rules:"), "{errors:?}");
+}
+
+#[test]
+fn negative_kill_base_fails_validation() {
+    let errors = invalid_errors(load_with_rules(&RULES.replace("kill_base: 100", "kill_base: -1")));
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(errors[0].starts_with("rules:"), "{errors:?}");
+}

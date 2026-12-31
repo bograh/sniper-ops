@@ -4,6 +4,7 @@
 
 use serde::Deserialize;
 
+use crate::ballistics::{DROP_TABLE_MAX_M, FIXED_DT};
 use crate::economy::EconomyRules;
 use crate::scoring::ScoringRules;
 
@@ -220,6 +221,8 @@ impl GameData {
     }
 
     /// Returns every rule violation; empty means valid.
+    // `!(x > 0.0)` is deliberate: unlike `x <= 0.0` it also rejects NaN.
+    #[allow(clippy::neg_cmp_op_on_partial_ord)]
     pub fn validate(&self) -> Vec<String> {
         let mut errors = Vec::new();
         let mut seen = std::collections::HashSet::new();
@@ -227,8 +230,29 @@ impl GameData {
             if !seen.insert(w.id.as_str()) {
                 errors.push(format!("weapon {}: duplicate id", w.id));
             }
-            if w.muzzle_velocity <= 0.0 || w.drag < 0.0 || w.wind_k < 0.0 {
+            let floats = [
+                w.muzzle_velocity,
+                w.drag,
+                w.wind_k,
+                w.cycle_s,
+                w.reload_s,
+                w.recoil,
+                w.sway,
+                w.ammo_multiplier,
+            ];
+            if !floats.iter().all(|x| x.is_finite()) {
+                errors.push(format!("weapon {}: all numbers must be finite", w.id));
+            }
+            if !(w.muzzle_velocity > 0.0) || !(w.drag >= 0.0) || !(w.wind_k >= 0.0) {
                 errors.push(format!("weapon {}: velocity must be > 0, drag and wind_k >= 0", w.id));
+            }
+            // A still-air bullet travels at most v * (1 - drag * dt) / drag metres.
+            let damp = 1.0 - w.drag * FIXED_DT;
+            if w.drag > 0.0 && !(damp > 0.0 && w.muzzle_velocity * damp / w.drag > DROP_TABLE_MAX_M) {
+                errors.push(format!(
+                    "weapon {}: drag is too high for the bullet to reach past {DROP_TABLE_MAX_M} m",
+                    w.id
+                ));
             }
             if !(2..=16).contains(&w.max_magnification) {
                 errors.push(format!("weapon {}: max_magnification must be between 2 and 16", w.id));
@@ -277,7 +301,30 @@ impl GameData {
                     l.id
                 ));
             }
-            if l.pay <= 0.0 || l.air_density_scale <= 0.0 {
+            let floats = [
+                l.range.0,
+                l.range.1,
+                l.nest.height,
+                l.nest.facing_deg,
+                l.wind.min,
+                l.wind.max,
+                l.wind.gust,
+                l.wind.shift,
+                l.air_density_scale,
+                l.pay,
+                l.hostiles.patrol_speed,
+                l.hostiles.guard_ratio,
+            ];
+            if !floats.iter().all(|x| x.is_finite()) {
+                errors.push(format!(
+                    "level {}: all numbers must be finite (check range, nest, wind, air_density_scale, pay, hostiles)",
+                    l.id
+                ));
+            }
+            if !(l.wind.gust >= 0.0 && l.wind.shift >= 0.0) {
+                errors.push(format!("level {}: wind gust and shift must be >= 0", l.id));
+            }
+            if !(l.pay > 0.0) || !(l.air_density_scale > 0.0) {
                 errors.push(format!("level {}: pay and air_density_scale must be > 0", l.id));
             }
         }
