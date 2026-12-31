@@ -76,7 +76,13 @@ pub fn compute_zero(params: &BallisticParams) -> f64 {
     for _ in 0..5 {
         let mut p = Projectile::fired(DVec3::ZERO, launch_dir(angle), params);
         let mut prev = p.pos;
+        let mut steps = 0;
         while p.pos.z > -ZERO_RANGE_M {
+            // 30 s of flight; validated weapon data gets there far sooner.
+            if steps == 120 * 30 {
+                panic!("bullet never reached zero range");
+            }
+            steps += 1;
             prev = p.pos;
             integrate(&mut p, FIXED_DT, DVec3::ZERO, params);
         }
@@ -107,6 +113,7 @@ pub fn trajectory_samples(
     step_m: f64,
     max_m: f64,
 ) -> Vec<TrajectorySample> {
+    assert!(step_m > 0.0, "step_m must be positive");
     let mut p = Projectile::fired(DVec3::ZERO, launch_dir(zero_angle), params);
     let mut time = 0.0;
     let mut next = step_m;
@@ -145,9 +152,10 @@ impl DropTable {
         DropTable { mils }
     }
 
-    /// Holdover at `range_m`, interpolated; `None` beyond the table.
+    /// Holdover at `range_m`, interpolated; `None` if `range_m` is not finite,
+    /// negative, or beyond `DROP_TABLE_MAX_M`.
     pub fn holdover_mils(&self, range_m: f64) -> Option<f64> {
-        if range_m < 0.0 {
+        if !range_m.is_finite() || range_m < 0.0 || range_m > DROP_TABLE_MAX_M {
             return None;
         }
         let i = range_m / DROP_TABLE_STEP_M;
@@ -240,6 +248,8 @@ mod tests {
         assert!((mid - (lo + hi) / 2.0).abs() < 1e-9);
         assert!(t.holdover_mils(1200.0).is_some());
         assert_eq!(t.holdover_mils(1210.0), None);
+        assert_eq!(t.holdover_mils(1205.0), None);
+        assert_eq!(t.holdover_mils(f64::NAN), None);
     }
 
     #[test]
