@@ -5,6 +5,7 @@ pub mod ballistics;
 pub mod data;
 mod embedded;
 pub mod rng;
+pub mod scoring;
 pub mod wind;
 
 pub use data::GameData;
