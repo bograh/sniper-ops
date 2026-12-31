@@ -295,9 +295,10 @@ Credits come only from missions, so the armory paces the campaign: a player who 
 
 **Credits**
 
-- Win: score × level pay multiplier × 0.6, plus a first-clear bonus of 1,000 × level number per mode.
+- Win: score × level pay multiplier × 0.4, plus a first-clear bonus of 250 × level number per mode.
 - Fail: 15 % of the positive kill score, so a failed attempt still moves the player forward.
 - Each star earned for the first time: +500.
+- All scoring and credit numbers live in `assets/data/rules.ron`.
 
 **Save file** (`saves/profile.json` in the platform data directory, written atomically through a temp file and rename):
 
@@ -439,11 +440,11 @@ Version 1 uses only free assets with licences that allow commercial use and redi
 - Spotting hostile in Kill Count mode, which has no timer: the penalty is an immediate reinforcement wave.
 - Level 6: RPG teams appear staggered every 20–30 s; a team is "set" once it reaches its firing position, which starts its 25 s fuse.
 - Level 7: the 550–750 m range is slant range, which is what the rangefinder shows.
+- Economy (Dec 31, 2026): win rate 0.4 and first-clear bonus 250 × level, chosen with the economy simulation so that, buying in order with average play, the AWM is affordable after Level 4 and the M82 after Level 7. The prototype's 0.6 and 1,000 × level paid out about two levels early.
 
 ## Open questions
 
 - Lighting specs for Desert day (Level 5) and Dawn (Level 9), and the combined Night + Rain / Night storm themes (Levels 8, 10). Needed by milestone 6.
-- Economy: the first-clear bonus makes the AWM affordable before Level 4 and the M82 around Level 5, earlier than intended; tune with the economy simulation in milestone 2.
 - Final title: "Overwatch" is a Blizzard trademark; rename before any public release.
 
 ## Sources

@@ -1,0 +1,19 @@
+// Scoring and credit economy. Scoring values are the prototype's; the economy was
+// tuned on 2026-12-31 with `cargo run -p ow_core --example economy_report` so that,
+// buying in order, the AWM is affordable after Level 4 and the M82 after Level 7.
+RulesDef(
+    scoring: (
+        kill_base: 100,
+        headshot_bonus: 75,
+        points_per_metre: 0.6,
+        civilian_penalty: 250,
+        time_bonus_per_second: 12.0,
+        accuracy_bonus: 400.0,
+    ),
+    economy: (
+        win_rate: 0.4,
+        first_clear_bonus_per_level: 250,
+        fail_rate: 0.15,
+        star_bonus: 500,
+    ),
+)

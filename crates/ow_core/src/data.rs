@@ -4,6 +4,9 @@
 
 use serde::Deserialize;
 
+use crate::economy::EconomyRules;
+use crate::scoring::ScoringRules;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub enum Action {
     BoltAction,
@@ -148,11 +151,20 @@ pub struct LevelDef {
     pub brief: String,
 }
 
+/// Scoring and credit rules (`rules.ron`).
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RulesDef {
+    pub scoring: ScoringRules,
+    pub economy: EconomyRules,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct GameData {
     pub weapons: Vec<WeaponDef>,
     pub upgrades: Vec<UpgradeDef>,
     pub levels: Vec<LevelDef>,
+    pub rules: RulesDef,
 }
 
 #[derive(Debug)]
@@ -181,7 +193,7 @@ fn parse<T: serde::de::DeserializeOwned>(file: &str, text: &str) -> Result<T, Da
 
 impl GameData {
     /// Parses and validates game data. `levels` is a list of (file name, RON text).
-    pub fn from_ron(weapons: &str, upgrades: &str, levels: &[(&str, &str)]) -> Result<Self, DataError> {
+    pub fn from_ron(weapons: &str, upgrades: &str, rules: &str, levels: &[(&str, &str)]) -> Result<Self, DataError> {
         let data = GameData {
             weapons: parse("weapons.ron", weapons)?,
             upgrades: parse("upgrades.ron", upgrades)?,
@@ -189,6 +201,7 @@ impl GameData {
                 .iter()
                 .map(|(file, text)| parse(file, text))
                 .collect::<Result<_, _>>()?,
+            rules: parse("rules.ron", rules)?,
         };
         let errors = data.validate();
         if errors.is_empty() {
@@ -266,6 +279,25 @@ impl GameData {
             }
             if l.pay <= 0.0 || l.air_density_scale <= 0.0 {
                 errors.push(format!("level {}: pay and air_density_scale must be > 0", l.id));
+            }
+        }
+        let s = &self.rules.scoring;
+        for (name, value) in [
+            ("kill_base", s.kill_base as f64),
+            ("headshot_bonus", s.headshot_bonus as f64),
+            ("points_per_metre", s.points_per_metre),
+            ("civilian_penalty", s.civilian_penalty as f64),
+            ("time_bonus_per_second", s.time_bonus_per_second),
+            ("accuracy_bonus", s.accuracy_bonus),
+        ] {
+            if !(value.is_finite() && value >= 0.0) {
+                errors.push(format!("rules: {name} must be finite and >= 0"));
+            }
+        }
+        let e = &self.rules.economy;
+        for (name, value) in [("win_rate", e.win_rate), ("fail_rate", e.fail_rate)] {
+            if !(0.0..=1.0).contains(&value) {
+                errors.push(format!("rules: {name} must be between 0 and 1"));
             }
         }
         errors

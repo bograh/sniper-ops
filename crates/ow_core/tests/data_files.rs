@@ -2,6 +2,10 @@
 
 use ow_core::GameData;
 use ow_core::data::{Action, DataError};
+use ow_core::economy::EconomyRules;
+use ow_core::scoring::ScoringRules;
+
+const RULES: &str = include_str!("../../../assets/data/rules.ron");
 
 #[test]
 fn embedded_data_loads() {
@@ -48,7 +52,7 @@ fn unknown_field_is_a_parse_error() {
     let upgrades = include_str!("../../../assets/data/upgrades.ron");
     let bad =
         include_str!("../../../assets/data/levels/01_harbor_overlook.ron").replace("pay: 1.0", "pay: 1.0, payy: 2.0");
-    match GameData::from_ron(weapons, upgrades, &[("bad.ron", &bad)]) {
+    match GameData::from_ron(weapons, upgrades, RULES, &[("bad.ron", &bad)]) {
         Err(DataError::Parse { file, message }) => {
             assert_eq!(file, "bad.ron");
             assert!(message.contains("payy"), "{message}");
@@ -64,12 +68,67 @@ fn validation_reports_rule_violations() {
     let bad = include_str!("../../../assets/data/levels/01_harbor_overlook.ron")
         .replace("range: (80.0, 150.0)", "range: (150.0, 80.0)")
         .replace("limit: 2", "limit: 0");
-    match GameData::from_ron(weapons, upgrades, &[("bad.ron", &bad)]) {
+    match GameData::from_ron(weapons, upgrades, RULES, &[("bad.ron", &bad)]) {
         Err(DataError::Invalid(errors)) => {
             assert_eq!(errors.len(), 2, "{errors:?}");
             assert!(errors[0].contains("range"));
             assert!(errors[1].contains("civilian limit"));
         }
         other => panic!("expected validation errors, got {other:?}"),
+    }
+}
+
+#[test]
+fn rules_match_the_decided_tuning() {
+    let data = GameData::embedded().unwrap();
+    assert_eq!(
+        data.rules.scoring,
+        ScoringRules {
+            kill_base: 100,
+            headshot_bonus: 75,
+            points_per_metre: 0.6,
+            civilian_penalty: 250,
+            time_bonus_per_second: 12.0,
+            accuracy_bonus: 400.0,
+        }
+    );
+    assert_eq!(
+        data.rules.economy,
+        EconomyRules {
+            win_rate: 0.4,
+            first_clear_bonus_per_level: 250,
+            fail_rate: 0.15,
+            star_bonus: 500,
+        }
+    );
+}
+
+fn load_with_rules(rules: &str) -> Result<GameData, DataError> {
+    let weapons = include_str!("../../../assets/data/weapons.ron");
+    let upgrades = include_str!("../../../assets/data/upgrades.ron");
+    GameData::from_ron(weapons, upgrades, rules, &[])
+}
+
+#[test]
+fn out_of_range_rule_fails_validation() {
+    let bad = RULES.replace("win_rate: 0.4", "win_rate: 1.5");
+    match load_with_rules(&bad) {
+        Err(DataError::Invalid(errors)) => {
+            assert_eq!(errors.len(), 1, "{errors:?}");
+            assert!(errors[0].starts_with("rules:"), "{errors:?}");
+        }
+        other => panic!("expected validation errors, got {other:?}"),
+    }
+}
+
+#[test]
+fn unknown_rules_field_is_a_parse_error() {
+    let bad = RULES.replace("star_bonus: 500", "star_bonus: 500, star_bonuss: 1");
+    match load_with_rules(&bad) {
+        Err(DataError::Parse { file, message }) => {
+            assert_eq!(file, "rules.ron");
+            assert!(message.contains("star_bonuss"), "{message}");
+        }
+        other => panic!("expected parse error, got {other:?}"),
     }
 }

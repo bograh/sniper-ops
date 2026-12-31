@@ -1,27 +1,45 @@
 //! Mission scoring, ported from the prototype.
 
+use serde::Deserialize;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {
     Timed,
     Contract,
 }
 
-pub const KILL_BASE: i64 = 100;
-pub const HEADSHOT_BONUS: i64 = 75;
-pub const POINTS_PER_METRE: f64 = 0.6;
-pub const CIVILIAN_PENALTY: i64 = 250;
-pub const TIME_BONUS_PER_SECOND: f64 = 12.0;
-pub const ACCURACY_BONUS: f64 = 400.0;
+/// Tunable scoring numbers, loaded from `rules.ron`.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScoringRules {
+    pub kill_base: i64,
+    pub headshot_bonus: i64,
+    pub points_per_metre: f64,
+    pub civilian_penalty: i64,
+    pub time_bonus_per_second: f64,
+    pub accuracy_bonus: f64,
+}
 
 /// Points for one kill. Distance is rounded to whole metres first, as in the prototype.
-pub fn kill_points(headshot: bool, distance_m: f64) -> i64 {
+pub fn kill_points(rules: &ScoringRules, headshot: bool, distance_m: f64) -> i64 {
     let metres = distance_m.round();
-    KILL_BASE + if headshot { HEADSHOT_BONUS } else { 0 } + (metres * POINTS_PER_METRE).round() as i64
+    rules.kill_base + if headshot { rules.headshot_bonus } else { 0 } + (metres * rules.points_per_metre).round() as i64
+}
+
+/// Timed-mode bonus for the seconds left on the clock.
+pub fn time_bonus(rules: &ScoringRules, time_left_s: f64) -> i64 {
+    (time_left_s.max(0.0) * rules.time_bonus_per_second).round() as i64
+}
+
+/// Bonus for hits per shot (`accuracy` in 0..=1).
+pub fn accuracy_bonus(rules: &ScoringRules, accuracy: f64) -> i64 {
+    (accuracy * rules.accuracy_bonus).round() as i64
 }
 
 /// Running totals for one mission.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct MissionTally {
+    pub rules: ScoringRules,
     pub score: i64,
     pub shots: u32,
     /// Bullets that hit at least one hostile (each bullet counts once).
@@ -33,6 +51,20 @@ pub struct MissionTally {
 }
 
 impl MissionTally {
+    /// An empty tally scored under `rules`.
+    pub fn new(rules: ScoringRules) -> MissionTally {
+        MissionTally {
+            rules,
+            score: 0,
+            shots: 0,
+            hits: 0,
+            kills: 0,
+            headshots: 0,
+            longest_m: 0,
+            civilian_casualties: 0,
+        }
+    }
+
     pub fn record_shot(&mut self) {
         self.shots += 1;
     }
@@ -44,7 +76,7 @@ impl MissionTally {
 
     /// Records a kill and returns the points it earned.
     pub fn record_kill(&mut self, headshot: bool, distance_m: f64) -> i64 {
-        let points = kill_points(headshot, distance_m);
+        let points = kill_points(&self.rules, headshot, distance_m);
         self.kills += 1;
         if headshot {
             self.headshots += 1;
@@ -56,7 +88,7 @@ impl MissionTally {
 
     pub fn record_civilian_casualty(&mut self) {
         self.civilian_casualties += 1;
-        self.score -= CIVILIAN_PENALTY;
+        self.score -= self.rules.civilian_penalty;
     }
 
     /// Level-specific bonus points (Level 6 vehicles saved, Level 9 HVT headshot).
@@ -91,12 +123,12 @@ pub struct ScoreBreakdown {
 /// End-of-mission score. Bonuses are paid only on a win; the time bonus only in Timed mode.
 pub fn final_score(tally: &MissionTally, mode: Mode, win: bool, time_left_s: f64) -> ScoreBreakdown {
     let time_bonus = if win && mode == Mode::Timed {
-        (time_left_s.max(0.0) * TIME_BONUS_PER_SECOND).round() as i64
+        time_bonus(&tally.rules, time_left_s)
     } else {
         0
     };
     let accuracy_bonus = if win {
-        (tally.accuracy() * ACCURACY_BONUS).round() as i64
+        accuracy_bonus(&tally.rules, tally.accuracy())
     } else {
         0
     };
@@ -112,17 +144,28 @@ pub fn final_score(tally: &MissionTally, mode: Mode, win: bool, time_left_s: f64
 mod tests {
     use super::*;
 
+    fn prototype_scoring() -> ScoringRules {
+        ScoringRules {
+            kill_base: 100,
+            headshot_bonus: 75,
+            points_per_metre: 0.6,
+            civilian_penalty: 250,
+            time_bonus_per_second: 12.0,
+            accuracy_bonus: 400.0,
+        }
+    }
+
     #[test]
     fn kill_points_follow_prototype_formula() {
-        assert_eq!(kill_points(false, 100.0), 160);
-        assert_eq!(kill_points(true, 100.0), 235);
+        assert_eq!(kill_points(&prototype_scoring(), false, 100.0), 160);
+        assert_eq!(kill_points(&prototype_scoring(), true, 100.0), 235);
         // 312.4 m rounds to 312 m; 312 * 0.6 = 187.2 rounds to 187.
-        assert_eq!(kill_points(false, 312.4), 287);
+        assert_eq!(kill_points(&prototype_scoring(), false, 312.4), 287);
     }
 
     #[test]
     fn tally_tracks_kills_and_casualties() {
-        let mut t = MissionTally::default();
+        let mut t = MissionTally::new(prototype_scoring());
         for _ in 0..4 {
             t.record_shot();
         }
@@ -140,7 +183,7 @@ mod tests {
 
     #[test]
     fn bonuses_only_on_win() {
-        let mut t = MissionTally::default();
+        let mut t = MissionTally::new(prototype_scoring());
         t.record_shot();
         t.record_hostile_hit();
         t.record_kill(false, 100.0);
@@ -162,8 +205,39 @@ mod tests {
 
     #[test]
     fn total_never_negative() {
-        let mut t = MissionTally::default();
+        let mut t = MissionTally::new(prototype_scoring());
         t.record_civilian_casualty();
         assert_eq!(final_score(&t, Mode::Timed, false, 0.0).total, 0);
+    }
+
+    #[test]
+    fn record_bonus_adds_to_score() {
+        let mut t = MissionTally::new(prototype_scoring());
+        t.record_kill(false, 100.0);
+        t.record_bonus(300);
+        assert_eq!(t.score, 460);
+    }
+
+    #[test]
+    fn accuracy_is_zero_without_shots() {
+        assert_eq!(MissionTally::new(prototype_scoring()).accuracy(), 0.0);
+    }
+
+    #[test]
+    fn clamp_applies_after_bonuses() {
+        let mut t = MissionTally::new(prototype_scoring());
+        t.record_civilian_casualty();
+        t.record_shot();
+        let short = final_score(&t, Mode::Timed, true, 10.0);
+        assert_eq!(
+            short,
+            ScoreBreakdown {
+                base: -250,
+                time_bonus: 120,
+                accuracy_bonus: 0,
+                total: 0
+            }
+        );
+        assert_eq!(final_score(&t, Mode::Timed, true, 30.0).total, 110);
     }
 }

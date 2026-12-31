@@ -12,6 +12,7 @@ macro_rules! data_file {
 
 const WEAPONS: &str = data_file!("weapons.ron");
 const UPGRADES: &str = data_file!("upgrades.ron");
+const RULES: &str = data_file!("rules.ron");
 const LEVELS: &[(&str, &str)] = &[
     (
         "levels/01_harbor_overlook.ron",
@@ -31,6 +32,6 @@ const LEVELS: &[(&str, &str)] = &[
 impl GameData {
     /// Loads the data files embedded at compile time.
     pub fn embedded() -> Result<Self, DataError> {
-        GameData::from_ron(WEAPONS, UPGRADES, LEVELS)
+        GameData::from_ron(WEAPONS, UPGRADES, RULES, LEVELS)
     }
 }
