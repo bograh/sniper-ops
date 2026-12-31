@@ -21,10 +21,11 @@ pub enum Stream {
 pub struct MissionSeed(pub u64);
 
 impl MissionSeed {
-    /// A fresh generator for `stream`. Same seed and stream, same sequence, every run.
+    /// A fresh generator for `stream`. Same seed and stream, same sequence, on the same build and dependency set.
     pub fn stream(self, stream: Stream) -> ChaCha8Rng {
-        let mixed = self.0 ^ (stream as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
-        ChaCha8Rng::seed_from_u64(mixed)
+        let mut r = ChaCha8Rng::seed_from_u64(self.0);
+        r.set_stream(stream as u64);
+        r
     }
 }
 
@@ -47,5 +48,24 @@ mod tests {
     fn streams_and_seeds_differ() {
         assert_ne!(draw(7, Stream::Wind), draw(7, Stream::Ai));
         assert_ne!(draw(7, Stream::Wind), draw(8, Stream::Wind));
+    }
+
+    #[test]
+    fn wind_stream_output_is_pinned() {
+        let mut r = MissionSeed(1).stream(Stream::Wind);
+        assert_eq!(
+            [r.random::<u64>(), r.random::<u64>()],
+            [16166618085559792950, 12594345941331415253]
+        );
+    }
+
+    #[test]
+    fn first_draws_of_all_streams_are_distinct() {
+        use Stream::*;
+        let firsts: std::collections::HashSet<u64> = [Layout, Wind, Spawns, Ai, Weapon, Effects]
+            .into_iter()
+            .map(|s| MissionSeed(42).stream(s).random())
+            .collect();
+        assert_eq!(firsts.len(), 6);
     }
 }
