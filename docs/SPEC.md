@@ -435,12 +435,12 @@ Version 1 uses only free assets with licences that allow commercial use and redi
 - The prototype seeds only the city layout (`id × 7919 + 101`); AI, wind, spawns and hip-fire spread used unseeded randomness. Full determinism is new work in the rebuild.
 - The prototype reference lives at `reference/sniper-ops.html`.
 
-## Design decisions (approved Dec 3, 2026)
+## Design decisions
 
-- Spotting hostile in Kill Count mode, which has no timer: the penalty is an immediate reinforcement wave.
-- Level 6: RPG teams appear staggered every 20–30 s; a team is "set" once it reaches its firing position, which starts its 25 s fuse.
-- Level 7: the 550–750 m range is slant range, which is what the rangefinder shows.
-- Economy (Dec 31, 2026): win rate 0.4 and first-clear bonus 250 × level, chosen with the economy simulation so that, buying in order with average play, the AWM is affordable after Level 4 and the M82 after Level 7. The prototype's 0.6 and 1,000 × level paid out about two levels early.
+- (approved Dec 3, 2026) Spotting hostile in Kill Count mode, which has no timer: the penalty is an immediate reinforcement wave.
+- (approved Dec 3, 2026) Level 6: RPG teams appear staggered every 20–30 s; a team is "set" once it reaches its firing position, which starts its 25 s fuse.
+- (approved Dec 3, 2026) Level 7: the 550–750 m range is slant range, which is what the rangefinder shows.
+- Economy (Dec 31, 2026, chosen during autonomous execution; to be confirmed): win rate 0.4 and first-clear bonus 250 × level, chosen with the economy simulation so that, buying in order with average play, the AWM is affordable after Level 4 and the M82 after Level 7. The prototype's 0.6 and 1,000 × level paid out about two levels early.
 
 ## Open questions
 

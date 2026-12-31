@@ -22,6 +22,14 @@
 - Commits: conventional style (`feat:`, `test:`, `chore:`, `ci:`, `docs:`), one per task at minimum.
 - Assets: none in this plan. (Asset sourcing rules are in the spec, for milestone 5.)
 
+## Execution notes (deviations)
+
+- `BallisticParams::for_weapon(weapon, velocity_scale: f64, air_density_scale: f64)` replaces `suppressed: bool`; the suppressor's 0.96 moves into `upgrades.ron` with typed upgrade effects in milestone 3, so Rust never hardcodes it.
+- On-screen text is ASCII until a fuller font ships (Bevy's default font covers only U+0020..U+007E).
+- Task 10 was replaced (autonomous execution): scoring and economy numbers moved to `assets/data/rules.ron` (`RulesDef`, `GameData.rules`, new `rules` parameter on `GameData::from_ron`, `MissionTally::new(rules)`, no `Default` impls for `ScoringRules`/`EconomyRules`), plus `economy::purchase_schedule`, `economy::campaign_levels`, `economy::SPEC_LEVELS_5_TO_10` (temporary) and `crates/ow_core/tests/economy_pacing.rs`. Tuning: win_rate 0.4, first-clear bonus 250 × level (fail 0.15, star 500) → buying in order with average play, AWM after Level 4 and M82 after Level 7 (prototype values gave Level 3 and Level 5). Chosen by the controller during autonomous execution; to be confirmed by the user.
+- Steps that needed a person (look at the window, `trunk serve`, push/PR) were replaced by remote native and wasm32 builds plus the headless test; the visual check and the first GitHub Actions run are still pending.
+- Stream seeding uses ChaCha's `set_stream`, and data validation rejects non-finite values and weapons whose still-air bullet cannot reach past the drop table.
+
 ---
 
 ## File Structure
@@ -35,6 +43,7 @@ sniper-ops/
 ├─ assets/data/
 │  ├─ weapons.ron                  six rifles
 │  ├─ upgrades.ron                 seven upgrades
+│  ├─ rules.ron                    scoring and economy rules
 │  └─ levels/01..04_*.ron          prototype levels 1–4
 ├─ crates/
 │  ├─ ow_core/
@@ -49,6 +58,7 @@ sniper-ops/
 │  │  ├─ src/economy.rs            credits per mission, campaign simulation
 │  │  ├─ tests/data_files.rs       shipped data parses, validates, matches spec
 │  │  ├─ tests/ballistics_golden.rs  port matches prototype trajectories
+│  │  ├─ tests/economy_pacing.rs   unlock pacing matches the tuning decision
 │  │  └─ examples/economy_report.rs  prints campaign credit pacing
 │  └─ ow_app/
 │     ├─ Cargo.toml
@@ -726,6 +736,8 @@ git commit -m "feat(core): add workspace and RON game data for weapons, upgrades
 
 ### Task 2: Bevy app that opens a window on desktop and web
 
+> Superseded in part — see Execution notes (deviations).
+
 **Files:**
 - Create: `crates/ow_app/Cargo.toml`, `crates/ow_app/src/main.rs`, `crates/ow_app/index.html`
 - Modify: `Cargo.toml` (`members` gains `"crates/ow_app"`)
@@ -969,6 +981,8 @@ Open a pull request (with the user's go-ahead) and confirm both `check` and `web
 ## Milestone 2 — Core simulation
 
 ### Task 4: Ballistics integrator, zeroing and drop table
+
+> Superseded in part — see Execution notes (deviations).
 
 **Files:**
 - Create: `crates/ow_core/src/ballistics.rs`
@@ -2163,6 +2177,8 @@ git commit -m "feat(core): add credit economy and campaign pacing report"
 ---
 
 ### Task 10: Economy tuning decision (checkpoint with the user)
+
+> Superseded in part — see Execution notes (deviations).
 
 **Files:**
 - Modify: `crates/ow_core/src/economy.rs` (`EconomyRules::default`), `docs/SPEC.md` ("Credits" and "Open questions")
