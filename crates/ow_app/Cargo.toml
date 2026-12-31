@@ -1,0 +1,22 @@
+[package]
+name = "ow_app"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "sniper-ops"
+path = "src/main.rs"
+
+[dependencies]
+ow_core.workspace = true
+bevy.workspace = true
+
+# The web build renders with WebGPU only (spec: WebGL2 is not supported).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+bevy = { workspace = true, features = ["webgpu"] }
+
+[features]
+# Native development: fast incremental links and Bevy's dev tools. Never enable for wasm32.
+dev = ["bevy/dynamic_linking", "bevy/dev"]
