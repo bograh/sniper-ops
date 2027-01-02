@@ -234,7 +234,7 @@ fn update_texts(
     }
     let timed = &mission.timed;
     let w = &rifle.state;
-    let (cross, along) = relative_components(wind.0.vector(), yaw - shooter.facing_rad);
+    let (cross, along) = relative_components(wind.0.vector(), yaw);
     for (which, mut text) in &mut texts {
         let value = match which {
             HudText::Title => continue,

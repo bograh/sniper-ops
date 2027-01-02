@@ -157,6 +157,7 @@ pub fn tick_mission(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::input::mouse::AccumulatedMouseMotion;
     use bevy::state::app::StatesPlugin;
     use ow_core::aim::view_dir;
     use ow_core::collide::HEAD_HEIGHT_M;
@@ -165,6 +166,7 @@ mod tests {
     use ow_core::rng::{MissionSeed, Stream};
     use ow_core::wind::WindModel;
 
+    use crate::aim::{CursorLock, Shooter};
     use crate::level::{Level, Wind};
 
     /// A headless app in a running mission, with calm air and every target standing still.
@@ -292,6 +294,54 @@ mod tests {
         assert!(result.outcome.win);
         assert_eq!((result.kills, result.shots, result.hits), (4, 4, 4));
         assert!(result.score.time_bonus > 0 && result.score.accuracy_bonus == 400);
+    }
+
+    /// Left click through the real input path: the shot leaves along the aim
+    /// the player sees and kills what is under the crosshair.
+    #[test]
+    fn clicking_fires_along_the_displayed_aim_and_kills() {
+        let mut app = app();
+        app.add_plugins((crate::aim::AimPlugin, crate::weapon::WeaponPlugin))
+            .init_resource::<AccumulatedMouseMotion>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<MouseButton>>();
+        let (entity, target) = targets(&mut app)[0];
+        let eye = app.world().resource::<Level>().layout.eye;
+        let d = (target.feet + DVec3::Y * 1.2 - eye).normalize();
+        let data = app.world().resource::<Data>().0.clone();
+        let level = app.world().resource::<Level>().clone();
+        let rifle = app.world().resource::<Rifle>().clone();
+        let mut shooter = Shooter::new(&data.feel, &level, &rifle);
+        shooter.scoped = true;
+        (shooter.aim.yaw, shooter.aim.target_yaw) = ((-d.x).atan2(-d.z), (-d.x).atan2(-d.z));
+        (shooter.aim.pitch, shooter.aim.target_pitch) = (d.y.asin(), d.y.asin());
+        app.world_mut().insert_resource(shooter);
+        app.world_mut().resource_mut::<CursorLock>().locked = true;
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Left);
+        app.update();
+        assert_eq!(app.world().resource::<Rifle>().state.mag, 4);
+        assert!(app.world().resource::<Shooter>().recoil.pitch > 0.01, "recoil kicked");
+        app.world_mut().resource_mut::<ButtonInput<MouseButton>>().clear();
+        fixed_steps(&mut app, 60);
+        assert!(app.world().get::<Target>(entity).unwrap().down);
+    }
+
+    #[test]
+    fn running_out_of_ammo_fails_the_mission() {
+        let mut app = app();
+        {
+            let state = &mut app.world_mut().resource_mut::<Rifle>().state;
+            (state.mag, state.reserve) = (0, 0);
+        }
+        fixed_steps(&mut app, 240);
+        app.update();
+        let result = app.world().resource::<LastResult>();
+        assert_eq!(
+            (result.outcome.win, result.outcome.reason),
+            (false, EndReason::OutOfAmmo)
+        );
     }
 
     #[test]

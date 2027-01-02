@@ -42,7 +42,7 @@ pub struct MouseRules {
     /// Exponential smoothing rates, per second, for `Low` and `High`.
     pub smoothing_low_per_s: f64,
     pub smoothing_high_per_s: f64,
-    /// Web only: a frame whose motion exceeds this many counts on either axis is
+    /// Web only: a motion event exceeding this many counts on either axis is
     /// dropped (browsers occasionally report huge pointer-lock spikes).
     pub web_spike_counts: f64,
     /// Arrow-key fine aim, in mouse counts per second.
@@ -73,6 +73,31 @@ pub struct ScopeRules {
     pub far_index: usize,
     /// Scope circle radius as a fraction of the smaller window dimension.
     pub radius_frac: f64,
+    pub reticle: ReticleRules,
+}
+
+/// Sizes of the mil-dot reticle, in logical px unless the name says otherwise.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReticleRules {
+    pub line_px: f64,
+    /// Thick side and bottom posts, and the thinner top post.
+    pub post_px: f64,
+    pub top_post_px: f64,
+    /// Posts start at `inner_mils` (at least `inner_min_px`), capped at `inner_frac` of the radius.
+    pub inner_frac: f64,
+    pub inner_mils: f64,
+    pub inner_min_px: f64,
+    /// No dots beyond this many mils.
+    pub max_mils: u32,
+    pub dot_radius_per_mil: f64,
+    /// (min, max) dot diameter.
+    pub dot_diameter_px: (f64, f64),
+    /// A dot is never wider than this fraction of the gap to its neighbour.
+    pub dot_max_spacing_frac: f64,
+    pub centre_dot_px: f64,
+    pub half_mark_px: f64,
+    pub label_px: f64,
 }
 
 /// One sine term of the sway: `amp * sin(t * rate + phase)`, `rate` in radians per second.
@@ -220,6 +245,26 @@ impl FeelDef {
         positive(&mut errors, "aim.yaw_limit_deg", self.aim.yaw_limit_deg);
         positive(&mut errors, "scope.fov_divisor", self.scope.fov_divisor);
         positive(&mut errors, "scope.radius_frac", self.scope.radius_frac);
+        let t = &self.scope.reticle;
+        for (name, value) in [
+            ("line_px", t.line_px),
+            ("post_px", t.post_px),
+            ("top_post_px", t.top_post_px),
+            ("inner_frac", t.inner_frac),
+            ("inner_mils", t.inner_mils),
+            ("inner_min_px", t.inner_min_px),
+            ("dot_radius_per_mil", t.dot_radius_per_mil),
+            ("dot_diameter_px min", t.dot_diameter_px.0),
+            ("dot_max_spacing_frac", t.dot_max_spacing_frac),
+            ("centre_dot_px", t.centre_dot_px),
+            ("half_mark_px", t.half_mark_px),
+            ("label_px", t.label_px),
+        ] {
+            positive(&mut errors, &format!("scope.reticle.{name}"), value);
+        }
+        if !(t.dot_diameter_px.0 <= t.dot_diameter_px.1) {
+            errors.push("feel: scope.reticle.dot_diameter_px must satisfy min <= max".into());
+        }
         let s = &self.sway;
         positive(&mut errors, "sway.scoped_rad", s.scoped_rad);
         positive(&mut errors, "sway.hip_rad", s.hip_rad);

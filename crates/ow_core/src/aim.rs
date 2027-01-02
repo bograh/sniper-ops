@@ -4,7 +4,7 @@
 
 use std::f64::consts::TAU;
 
-use glam::DVec3;
+use glam::{DVec2, DVec3};
 
 use crate::feel::{AimRules, MouseRules, RecoilRules, Smoothing};
 
@@ -16,6 +16,16 @@ pub fn look_scale(mouse: &MouseRules, fov_deg: f64, base_fov_deg: f64, scoped: b
         mouse.sensitivity
     };
     mouse.rad_per_count * (fov_deg / base_fov_deg) * sens
+}
+
+/// Sum of a frame's motion events, dropping any single event that exceeds
+/// `limit` counts on either axis. Filtering per event (as the prototype did)
+/// keeps fast flicks, whose per-frame total can easily pass the limit.
+pub fn sum_without_spikes(events: impl IntoIterator<Item = DVec2>, limit: f64) -> DVec2 {
+    events
+        .into_iter()
+        .filter(|d| d.x.abs() <= limit && d.y.abs() <= limit)
+        .sum()
 }
 
 /// Fraction of the remaining gap the view closes this frame.
@@ -125,6 +135,14 @@ mod tests {
         assert!(close(look_scale(&mouse, 35.0, 70.0, false), 0.00105));
         mouse.scoped_sensitivity = 0.5;
         assert!(close(look_scale(&mouse, 70.0, 70.0, true), 0.00105));
+    }
+
+    #[test]
+    fn spike_filter_drops_single_events_but_keeps_fast_flicks() {
+        let flick = [DVec2::new(200.0, 0.0), DVec2::new(250.0, -10.0)];
+        assert_eq!(sum_without_spikes(flick, 300.0), DVec2::new(450.0, -10.0));
+        let spiked = [DVec2::new(5.0, 1.0), DVec2::new(900.0, 0.0), DVec2::new(0.0, -301.0)];
+        assert_eq!(sum_without_spikes(spiked, 300.0), DVec2::new(5.0, 1.0));
     }
 
     #[test]

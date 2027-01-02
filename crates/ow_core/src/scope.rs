@@ -1,17 +1,13 @@
 //! Scope maths: magnification steps, scoped field of view, and the
 //! first-focal-plane mil-dot reticle laid out in true milliradians.
 
-use crate::feel::ScopeRules;
+use crate::feel::{ReticleRules, ScopeRules};
 
-/// Reticle drawing constants, from the prototype's `drawReticle`.
-const INNER_RADIUS_FRAC: f64 = 0.62;
-const INNER_MILS: f64 = 10.0;
-const INNER_MIN_PX: f64 = 60.0;
-const MAX_MILS: u32 = 20;
-const DOT_RADIUS_PER_MIL: f64 = 0.13;
-/// The prototype's minimum radius was 1.4 px; Bevy UI rounds nodes to whole
-/// pixels, and dots under 2 px vanish into the 1.2 px crosshair.
-const DOT_RADIUS_PX: (f64, f64) = (2.0, 3.2);
+/// Zoom thresholds from the prototype's `drawReticle`: below these mil sizes the
+/// dots are spaced 5 or 2 mils apart, and the 5-mil numbers and half-mil marks
+/// only appear once there is room for them.
+const STEP_5_BELOW_MIL_PX: f64 = 2.6;
+const STEP_2_BELOW_MIL_PX: f64 = 5.0;
 const LABEL_MIN_5MIL_PX: f64 = 24.0;
 const HALF_MARK_MIN_MIL_PX: f64 = 14.0;
 
@@ -68,11 +64,11 @@ pub struct ReticleLayout {
     pub half_marks: Vec<f64>,
 }
 
-pub fn reticle_layout(mil_px: f64, radius_px: f64) -> ReticleLayout {
-    let inner_px = (radius_px * INNER_RADIUS_FRAC).min((INNER_MILS * mil_px).max(INNER_MIN_PX));
-    let step = if mil_px < 2.6 {
+pub fn reticle_layout(mil_px: f64, radius_px: f64, rules: &ReticleRules) -> ReticleLayout {
+    let inner_px = (radius_px * rules.inner_frac).min((rules.inner_mils * mil_px).max(rules.inner_min_px));
+    let step = if mil_px < STEP_5_BELOW_MIL_PX {
         5
-    } else if mil_px < 5.0 {
+    } else if mil_px < STEP_2_BELOW_MIL_PX {
         2
     } else {
         1
@@ -82,13 +78,16 @@ pub fn reticle_layout(mil_px: f64, radius_px: f64) -> ReticleLayout {
         radius_px,
         inner_px,
         step,
-        dot_radius_px: (mil_px * DOT_RADIUS_PER_MIL).clamp(DOT_RADIUS_PX.0, DOT_RADIUS_PX.1),
+        dot_radius_px: (2.0 * mil_px * rules.dot_radius_per_mil)
+            .clamp(rules.dot_diameter_px.0, rules.dot_diameter_px.1)
+            .min(step as f64 * mil_px * rules.dot_max_spacing_frac)
+            / 2.0,
         dots: Vec::new(),
         labels: Vec::new(),
         half_marks: Vec::new(),
     };
     let mut k = step;
-    while (k as f64) * mil_px < inner_px - 3.0 && k <= MAX_MILS {
+    while (k as f64) * mil_px < inner_px - 3.0 && k <= rules.max_mils {
         let d = k as f64 * mil_px;
         layout.dots.extend([(d, 0.0), (-d, 0.0), (0.0, d), (0.0, -d)]);
         if k % 5 == 0 && mil_px * 5.0 > LABEL_MIN_5MIL_PX {
@@ -158,7 +157,7 @@ mod tests {
     fn reticle_at_8x_has_single_mil_dots_and_5_mil_labels() {
         let r = radius_px(&rules(), 1920.0, 1080.0);
         let m = mil_px(scoped_fov(BASE, 8, 2.2), 1080.0);
-        let layout = reticle_layout(m, r);
+        let layout = reticle_layout(m, r, &rules().reticle);
         assert_eq!(layout.step, 1);
         assert!((layout.inner_px - 10.0 * m).abs() < 1e-9);
         assert_eq!(layout.dots.len(), 4 * 9);
@@ -171,7 +170,7 @@ mod tests {
     fn reticle_at_2x_spaces_dots_two_mils_apart() {
         let r = radius_px(&rules(), 1920.0, 1080.0);
         let m = mil_px(scoped_fov(BASE, 2, 2.2), 1080.0);
-        let layout = reticle_layout(m, r);
+        let layout = reticle_layout(m, r, &rules().reticle);
         assert_eq!(layout.step, 2);
         assert_eq!(layout.inner_px, 60.0);
         assert_eq!(layout.dots.len(), 4 * 8);
@@ -182,10 +181,25 @@ mod tests {
     fn reticle_at_16x_adds_half_mil_marks() {
         let r = radius_px(&rules(), 1920.0, 1080.0);
         let m = mil_px(scoped_fov(BASE, 16, 2.2), 1080.0);
-        let layout = reticle_layout(m, r);
+        let layout = reticle_layout(m, r, &rules().reticle);
         assert!(m > 14.0);
         assert_eq!(layout.half_marks.len(), layout.dots.len() / 4);
         assert!((layout.half_marks[0] - 0.5 * m).abs() < 1e-9);
         assert!(layout.inner_px <= r * 0.62 + 1e-9);
+    }
+
+    #[test]
+    fn dots_stand_out_from_the_crosshair_without_merging() {
+        let reticle = rules().reticle;
+        for (h, mag) in [720.0, 1080.0, 1440.0]
+            .into_iter()
+            .flat_map(|h| rules().magnifications.into_iter().map(move |m| (h, m)))
+        {
+            let layout = reticle_layout(mil_px(scoped_fov(BASE, mag, 2.2), h), h * 0.47, &reticle);
+            let diameter = 2.0 * layout.dot_radius_px;
+            let gap = layout.step as f64 * layout.mil_px;
+            assert!(diameter >= 3.0 * reticle.line_px, "{h} {mag}x: {diameter}");
+            assert!(diameter <= 0.6 * gap + 1e-9, "{h} {mag}x: {diameter} of {gap}");
+        }
     }
 }

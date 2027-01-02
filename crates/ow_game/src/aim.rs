@@ -2,11 +2,11 @@
 //! camera transform. Input is applied once per rendered frame and the camera is
 //! written in `PostUpdate`, before transform propagation, so the view never lags.
 
-use bevy::input::mouse::AccumulatedMouseMotion;
+use bevy::input::mouse::{AccumulatedMouseMotion, MouseMotion};
 use bevy::math::DVec2;
 use bevy::prelude::*;
 use bevy::transform::TransformSystems;
-use ow_core::aim::{Aim, Recoil, initial_pitch, look_scale};
+use ow_core::aim::{Aim, Recoil, initial_pitch, look_scale, sum_without_spikes};
 use ow_core::feel::{FeelDef, MouseRules, SwayRules};
 use ow_core::scope::{default_index, max_index, scoped_fov};
 use ow_core::sway::{Breath, Sway};
@@ -111,6 +111,8 @@ pub struct AimPlugin;
 impl Plugin for AimPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CursorLock>()
+            .add_message::<MouseMotion>()
+            .add_systems(OnEnter(MissionState::Paused), let_breath_go)
             .configure_sets(Update, (AimSet::Look, AimSet::Steady, AimSet::Act).chain())
             .add_systems(Startup, spawn_camera)
             .add_systems(OnEnter(AppState::InMission), reset_shooter.after(MissionStart))
@@ -146,9 +148,15 @@ fn reset_shooter(mut commands: Commands, data: Res<Data>, level: Res<Level>, rif
     commands.insert_resource(Shooter::new(&data.feel, &level, &rifle));
 }
 
+/// Pausing lets the breath go (prototype).
+fn let_breath_go(mut shooter: ResMut<Shooter>) {
+    shooter.breath.release();
+}
+
 /// Mouse and arrow keys turn the aim; nothing is smoothed unless the settings say so.
 fn look(
     motion: Res<AccumulatedMouseMotion>,
+    mut events: MessageReader<MouseMotion>,
     keys: Res<ButtonInput<KeyCode>>,
     lock: Res<CursorLock>,
     time: Res<Time>,
@@ -165,15 +173,14 @@ fn look(
         shooter.scoped,
     );
     let dt = time.delta_secs_f64();
-    let mut d = if lock.locked {
-        motion.delta.as_dvec2()
-    } else {
-        DVec2::ZERO
+    // Browsers occasionally report a huge jump while the pointer is locked, so
+    // the web sums the events itself; drain them either way.
+    let filtered = sum_without_spikes(events.read().map(|e| e.delta.as_dvec2()), mouse.web_spike_counts);
+    let mut d = match (lock.locked, cfg!(target_arch = "wasm32")) {
+        (false, _) => DVec2::ZERO,
+        (true, true) => filtered,
+        (true, false) => motion.delta.as_dvec2(),
     };
-    // Browsers occasionally report a huge jump while the pointer is locked.
-    if cfg!(target_arch = "wasm32") && (d.x.abs() > mouse.web_spike_counts || d.y.abs() > mouse.web_spike_counts) {
-        d = DVec2::ZERO;
-    }
     let axis = |neg: KeyCode, pos: KeyCode| keys.pressed(pos) as i32 as f64 - keys.pressed(neg) as i32 as f64;
     d.x += axis(KeyCode::ArrowLeft, KeyCode::ArrowRight) * mouse.key_counts_per_s * dt;
     d.y += axis(KeyCode::ArrowUp, KeyCode::ArrowDown) * mouse.key_counts_per_s * dt;

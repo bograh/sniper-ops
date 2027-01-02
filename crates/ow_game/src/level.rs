@@ -3,6 +3,7 @@
 
 use bevy::prelude::*;
 use ow_core::ballistics::{BallisticParams, FIXED_DT, WeaponBallistics};
+use ow_core::collide::{BODY_HALF_WIDTH_M, BODY_TOP_BELOW_HEAD_M, HEAD_HEIGHT_M, HEAD_RADIUS_M};
 use ow_core::data::{LevelDef, WeaponDef};
 use ow_core::greybox::{Layout, TargetSpawn, build_layout, place_targets};
 use ow_core::mission::TimedMission;
@@ -49,7 +50,7 @@ pub struct Mission {
 #[derive(Resource, Debug, Clone, Copy, Default)]
 pub struct SimClock(pub f64);
 
-/// A capsule target. `feet` is updated on the fixed step; `down` once killed.
+/// A grey-box target. `feet` is updated on the fixed step; `down` once killed.
 #[derive(Component, Debug, Clone, Copy)]
 pub struct Target {
     pub spawn: TargetSpawn,
@@ -176,17 +177,17 @@ impl Plugin for LevelVisualsPlugin {
     }
 }
 
-/// Shared handles for target capsules.
+/// Shared handles for target figures.
 #[derive(Resource)]
 struct TargetLook {
-    mesh: Handle<Mesh>,
+    body: Handle<Mesh>,
+    head: Handle<Mesh>,
     alive: Handle<StandardMaterial>,
     down: Handle<StandardMaterial>,
 }
 
-/// Capsule standing 1.77 m tall: head sphere top (1.62 + 0.15).
-const CAPSULE_RADIUS_M: f32 = 0.24;
-const CAPSULE_HEIGHT_M: f32 = 1.77;
+/// Height of the body box above the feet.
+const BODY_TOP_M: f64 = HEAD_HEIGHT_M - BODY_TOP_BELOW_HEAD_M;
 
 fn spawn_level_visuals(
     mut commands: Commands,
@@ -237,11 +238,11 @@ fn spawn_level_visuals(
         brightness: 400.0,
         ..default()
     });
+    // Drawn exactly as the hitboxes, so what you see is what you can hit.
+    let width = 2.0 * BODY_HALF_WIDTH_M as f32;
     commands.insert_resource(TargetLook {
-        mesh: meshes.add(Capsule3d::new(
-            CAPSULE_RADIUS_M,
-            CAPSULE_HEIGHT_M - 2.0 * CAPSULE_RADIUS_M,
-        )),
+        body: meshes.add(Cuboid::new(width, BODY_TOP_M as f32, width)),
+        head: meshes.add(Sphere::new(HEAD_RADIUS_M as f32)),
         alive: materials.add(StandardMaterial {
             base_color: Color::srgb(0.75, 0.12, 0.1),
             ..default()
@@ -253,45 +254,59 @@ fn spawn_level_visuals(
     });
 }
 
-/// Gives new targets a capsule mesh (simulation entities carry no visuals).
+/// Gives new targets a body and head (simulation entities carry no visuals).
+/// The parent sits at the feet.
 fn dress_targets(
     mut commands: Commands,
     look: Option<Res<TargetLook>>,
-    targets: Query<(Entity, &Target), Without<Mesh3d>>,
+    targets: Query<(Entity, &Target), Without<Visibility>>,
 ) {
     let Some(look) = look else { return };
     for (entity, target) in &targets {
         commands.entity(entity).insert((
-            Mesh3d(look.mesh.clone()),
-            MeshMaterial3d(look.alive.clone()),
-            Transform::from_translation(capsule_centre(target)),
+            Transform::from_translation(target.feet.as_vec3()),
+            Visibility::default(),
+            children![
+                (
+                    Mesh3d(look.body.clone()),
+                    MeshMaterial3d(look.alive.clone()),
+                    Transform::from_xyz(0.0, BODY_TOP_M as f32 / 2.0, 0.0),
+                ),
+                (
+                    Mesh3d(look.head.clone()),
+                    MeshMaterial3d(look.alive.clone()),
+                    Transform::from_xyz(0.0, HEAD_HEIGHT_M as f32, 0.0),
+                ),
+            ],
         ));
     }
-}
-
-fn capsule_centre(target: &Target) -> Vec3 {
-    target.feet.as_vec3() + Vec3::Y * CAPSULE_HEIGHT_M / 2.0
 }
 
 fn sync_target_transforms(mut targets: Query<(&Target, &mut Transform)>) {
     for (target, mut transform) in &mut targets {
         if !target.down {
-            transform.translation = capsule_centre(target);
+            transform.translation = target.feet.as_vec3();
         }
     }
 }
 
-/// Lays killed targets on their side.
+/// Lays killed targets on their side and darkens them.
 fn topple_down_targets(
     look: Option<Res<TargetLook>>,
-    mut targets: Query<(&Target, &mut Transform, &mut MeshMaterial3d<StandardMaterial>), Changed<Target>>,
+    mut targets: Query<(&Target, &mut Transform, &Children), Changed<Target>>,
+    mut materials: Query<&mut MeshMaterial3d<StandardMaterial>>,
 ) {
     let Some(look) = look else { return };
-    for (target, mut transform, mut material) in &mut targets {
-        if target.down && material.0 != look.down {
-            material.0 = look.down.clone();
-            transform.translation = target.feet.as_vec3() + Vec3::Y * CAPSULE_RADIUS_M;
-            transform.rotation = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+    for (target, mut transform, children) in &mut targets {
+        if !target.down {
+            continue;
+        }
+        transform.translation = target.feet.as_vec3() + Vec3::Y * BODY_HALF_WIDTH_M as f32;
+        transform.rotation = Quat::from_rotation_z(std::f32::consts::FRAC_PI_2);
+        for child in children {
+            if let Ok(mut material) = materials.get_mut(*child) {
+                material.0 = look.down.clone();
+            }
         }
     }
 }

@@ -7,6 +7,7 @@ use bevy::input::mouse::AccumulatedMouseScroll;
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::window::PrimaryWindow;
+use ow_core::feel::ReticleRules;
 use ow_core::scope::{ReticleLayout, mil_px, radius_px, reticle_layout, step_index};
 
 use crate::aim::{AimSet, CursorLock, Shooter};
@@ -21,17 +22,8 @@ const MASK_CLEAR_TO: f32 = 0.932;
 const MASK_SOFT_TO: f32 = 0.988;
 const MASK_SOFT_ALPHA: f32 = 0.65;
 const RETICLE_COLOR: Color = Color::srgb(0.024, 0.024, 0.024);
-/// Crosshair line widths (px): fine lines, side and bottom posts, top post.
-const LINE_PX: f32 = 1.2;
-const POST_PX: f32 = 6.0;
-const TOP_POST_PX: f32 = 3.0;
-const HALF_MARK_PX: f32 = 8.0;
-const LABEL_PX: f32 = 10.0;
-/// Dots smaller than this (px) are drawn square: Bevy's rounded-corner
-/// antialiasing makes tiny round nodes vanish.
-const ROUND_DOT_MIN_PX: f32 = 5.0;
-/// Centre dot diameter, px.
-const CENTRE_DOT_PX: f32 = 3.0;
+/// Dot texture size in pixels (square).
+const DOT_TEXTURE_PX: u32 = 32;
 
 /// Mask alpha at a distance `rho` from the centre, in scope radii.
 pub fn mask_alpha(rho: f32) -> f32 {
@@ -56,9 +48,13 @@ struct Reticle;
 #[derive(Component)]
 struct Crosshair;
 
-/// The (mil_px, width, height) the reticle was last built for.
+/// The (layout, width, height) the reticle was last built for.
 #[derive(Resource, Default)]
-struct BuiltFor(Option<(f64, f32, f32)>);
+struct BuiltFor(Option<(ReticleLayout, f32, f32)>);
+
+/// Antialiased white disc: Bevy's rounded corners make tiny nodes vanish.
+#[derive(Resource)]
+struct DotImage(Handle<Image>);
 
 pub struct ScopePlugin;
 
@@ -116,19 +112,21 @@ fn change_magnification(
     }
 }
 
-fn mask_image() -> Image {
-    let mut data = Vec::with_capacity((MASK_PX * MASK_PX * 4) as usize);
-    let half = MASK_PX as f32 / 2.0;
-    for y in 0..MASK_PX {
-        for x in 0..MASK_PX {
+/// A square RGBA image of one colour whose alpha depends on the distance from
+/// the centre, in half-widths.
+fn radial_image(size: u32, rgb: u8, alpha: impl Fn(f32) -> f32) -> Image {
+    let mut data = Vec::with_capacity((size * size * 4) as usize);
+    let half = size as f32 / 2.0;
+    for y in 0..size {
+        for x in 0..size {
             let rho = Vec2::new(x as f32 + 0.5 - half, y as f32 + 0.5 - half).length() / half;
-            data.extend_from_slice(&[0, 0, 0, (mask_alpha(rho) * 255.0).round() as u8]);
+            data.extend_from_slice(&[rgb, rgb, rgb, (alpha(rho) * 255.0).round() as u8]);
         }
     }
     Image::new(
         Extent3d {
-            width: MASK_PX,
-            height: MASK_PX,
+            width: size,
+            height: size,
             depth_or_array_layers: 1,
         },
         TextureDimension::D2,
@@ -136,6 +134,12 @@ fn mask_image() -> Image {
         TextureFormat::Rgba8UnormSrgb,
         RenderAssetUsages::RENDER_WORLD,
     )
+}
+
+/// Opaque disc with a soft edge about one texel wide on each side.
+fn dot_alpha(rho: f32) -> f32 {
+    let edge = 2.0 / DOT_TEXTURE_PX as f32;
+    ((1.0 - rho) / edge + 0.5).clamp(0.0, 1.0)
 }
 
 fn full_screen() -> Node {
@@ -150,7 +154,8 @@ fn full_screen() -> Node {
 }
 
 fn spawn_overlay(mut commands: Commands, mut images: ResMut<Assets<Image>>) {
-    let mask = images.add(mask_image());
+    let mask = images.add(radial_image(MASK_PX, 0, mask_alpha));
+    commands.insert_resource(DotImage(images.add(radial_image(DOT_TEXTURE_PX, 255, dot_alpha))));
     commands
         .spawn((ScopeOverlay, full_screen(), Visibility::Hidden, GlobalZIndex(1)))
         .with_children(|overlay| {
@@ -215,31 +220,35 @@ fn abs_node(left: f32, top: f32, width: f32, height: f32) -> Node {
     }
 }
 
-/// Rebuilds the reticle and resizes the mask when the FOV or window changes.
+/// Rebuilds the reticle and resizes the mask when the FOV, window or data changes.
 fn layout_reticle(
     mut commands: Commands,
     shooter: Option<Res<Shooter>>,
     data: Res<Data>,
+    dot: Res<DotImage>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut built: ResMut<BuiltFor>,
     reticle: Single<Entity, With<Reticle>>,
     mut mask: Query<(&MaskPart, &mut Node)>,
 ) {
+    if data.is_changed() {
+        built.0 = None;
+    }
     let Some(shooter) = shooter else { return };
     if !shooter.scoped {
         return;
     }
+    let scope = &data.feel.scope;
     let (w, h) = (window.width(), window.height());
     let mil = mil_px(shooter.fov_rad, h as f64);
-    if let Some((m, bw, bh)) = built.0
-        && (m - mil).abs() < 1e-3
-        && bw == w
-        && bh == h
+    let layout = reticle_layout(mil, radius_px(scope, w as f64, h as f64), &scope.reticle);
+    if built
+        .0
+        .as_ref()
+        .is_some_and(|(l, bw, bh)| *l == layout && *bw == w && *bh == h)
     {
         return;
     }
-    built.0 = Some((mil, w, h));
-    let layout = reticle_layout(mil, radius_px(&data.feel.scope, w as f64, h as f64));
     let (cx, cy, r) = (w / 2.0, h / 2.0, layout.radius_px as f32);
     for (part, mut node) in &mut mask {
         *node = match part {
@@ -253,53 +262,63 @@ fn layout_reticle(
     commands.entity(*reticle).despawn_children();
     commands
         .entity(*reticle)
-        .with_children(|p| spawn_reticle(p, &layout, cx, cy));
+        .with_children(|p| spawn_reticle(p, &layout, &scope.reticle, &dot.0, Vec2::new(cx, cy)));
+    built.0 = Some((layout, w, h));
 }
 
-fn spawn_reticle(p: &mut ChildSpawnerCommands, layout: &ReticleLayout, cx: f32, cy: f32) {
+fn spawn_reticle(
+    p: &mut ChildSpawnerCommands,
+    layout: &ReticleLayout,
+    rules: &ReticleRules,
+    disc: &Handle<Image>,
+    centre: Vec2,
+) {
+    let (cx, cy) = (centre.x, centre.y);
     let (r, inner) = (layout.radius_px as f32, layout.inner_px as f32);
+    let (thin, post, top) = (rules.line_px as f32, rules.post_px as f32, rules.top_post_px as f32);
+    let mark = rules.half_mark_px as f32;
     let mut line = |left: f32, top: f32, width: f32, height: f32| {
         p.spawn((abs_node(left, top, width, height), BackgroundColor(RETICLE_COLOR)));
     };
     // Fine crosshair across the whole circle.
-    line(cx - r, cy - LINE_PX / 2.0, 2.0 * r, LINE_PX);
-    line(cx - LINE_PX / 2.0, cy - r, LINE_PX, 2.0 * r);
+    line(cx - r, cy - thin / 2.0, 2.0 * r, thin);
+    line(cx - thin / 2.0, cy - r, thin, 2.0 * r);
     // Thick posts from the inner radius out; the top post is thinner.
-    line(cx - r, cy - POST_PX / 2.0, r - inner, POST_PX);
-    line(cx + inner, cy - POST_PX / 2.0, r - inner, POST_PX);
-    line(cx - POST_PX / 2.0, cy + inner, POST_PX, r - inner);
-    line(cx - TOP_POST_PX / 2.0, cy - r, TOP_POST_PX, r - inner);
+    line(cx - r, cy - post / 2.0, r - inner, post);
+    line(cx + inner, cy - post / 2.0, r - inner, post);
+    line(cx - post / 2.0, cy + inner, post, r - inner);
+    line(cx - top / 2.0, cy - r, top, r - inner);
     for &y in &layout.half_marks {
-        line(cx - HALF_MARK_PX / 2.0, cy + y as f32 - 0.5, HALF_MARK_PX, 1.0);
+        line(cx - mark / 2.0, cy + y as f32 - thin / 2.0, mark, thin);
     }
-    let d = layout.dot_radius_px as f32;
     let dot = |x: f32, y: f32, diameter: f32| {
-        let mut node = abs_node(x - diameter / 2.0, y - diameter / 2.0, diameter, diameter);
-        if diameter >= ROUND_DOT_MIN_PX {
-            node.border_radius = BorderRadius::MAX;
-        }
-        (node, BackgroundColor(RETICLE_COLOR))
+        (
+            abs_node(x - diameter / 2.0, y - diameter / 2.0, diameter, diameter),
+            ImageNode::new(disc.clone()).with_color(RETICLE_COLOR),
+        )
     };
+    let diameter = 2.0 * layout.dot_radius_px as f32;
     for &(x, y) in &layout.dots {
-        p.spawn(dot(cx + x as f32, cy + y as f32, 2.0 * d));
+        p.spawn(dot(cx + x as f32, cy + y as f32, diameter));
     }
+    let label = rules.label_px as f32;
     for &(x, y, mils) in &layout.labels {
         p.spawn((
             Text::new(mils.to_string()),
             TextFont {
-                font_size: FontSize::Px(LABEL_PX),
+                font_size: FontSize::Px(label),
                 ..default()
             },
             TextColor(RETICLE_COLOR),
             Node {
                 position_type: PositionType::Absolute,
                 left: px(cx + x as f32),
-                top: px(cy + y as f32 - LABEL_PX / 2.0),
+                top: px(cy + y as f32 - label / 2.0),
                 ..default()
             },
         ));
     }
-    p.spawn(dot(cx, cy, CENTRE_DOT_PX));
+    p.spawn(dot(cx, cy, rules.centre_dot_px as f32));
 }
 
 #[cfg(test)]
@@ -314,5 +333,12 @@ mod tests {
         assert!(mask_alpha(0.96) > 0.0 && mask_alpha(0.96) < MASK_SOFT_ALPHA);
         assert_eq!(mask_alpha(1.0), 1.0);
         assert_eq!(mask_alpha(1.5), 1.0);
+    }
+
+    #[test]
+    fn dot_is_solid_inside_and_clear_at_the_corners() {
+        assert_eq!(dot_alpha(0.0), 1.0);
+        assert_eq!(dot_alpha(0.9), 1.0);
+        assert_eq!(dot_alpha(1.2), 0.0);
     }
 }

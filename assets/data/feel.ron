@@ -35,6 +35,27 @@ FeelDef(
         near_index: 2,
         far_index: 3,
         radius_frac: 0.47,
+        // Reticle drawing, logical px unless noted. Dots sit at true milliradians.
+        // The prototype's 1.2 px line and 2.8 px dots were nearly invisible here.
+        reticle: (
+            line_px: 1.0,
+            post_px: 6.0,
+            top_post_px: 3.0,
+            // The thick posts start at `inner_mils`, at least `inner_min_px` out,
+            // and never beyond `inner_frac` of the scope radius.
+            inner_frac: 0.62,
+            inner_mils: 10.0,
+            inner_min_px: 60.0,
+            max_mils: 20,
+            // Dot diameter: 2 * this * mil size, kept within `dot_diameter_px`,
+            // then capped at `dot_max_spacing_frac` of the gap between dots.
+            dot_radius_per_mil: 0.15,
+            dot_diameter_px: (5.0, 8.0),
+            dot_max_spacing_frac: 0.6,
+            centre_dot_px: 3.0,
+            half_mark_px: 8.0,
+            label_px: 11.0,
+        ),
     ),
     sway: (
         scoped_rad: 0.0017,

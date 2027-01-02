@@ -20,13 +20,15 @@ fn main() {
 }
 
 /// Build-box visual check: `SNIPER_SHOT=out.png` saves a screenshot after a few
-/// seconds and quits. `SNIPER_SHOT_SCOPED=1` scopes in first.
+/// seconds and quits. `SNIPER_SHOT_SCOPED=1` scopes in first;
+/// `SNIPER_SHOT_AIM=1` points at the nearest target.
 #[cfg(not(target_arch = "wasm32"))]
 mod autoshot {
     use bevy::prelude::*;
     use bevy::render::view::screenshot::{Screenshot, save_to_disk};
     use ow_game::aim::Shooter;
     use ow_game::controls::PauseOnFocusLoss;
+    use ow_game::level::{Level, Target};
 
     /// Seconds before scoping in, taking the shot, and quitting.
     const SCOPE_AT_S: f32 = 2.0;
@@ -37,15 +39,17 @@ mod autoshot {
     struct AutoShot {
         path: String,
         scoped: bool,
+        aim: bool,
         taken: bool,
     }
 
     pub fn add(app: &mut App) {
         let Ok(path) = std::env::var("SNIPER_SHOT") else { return };
-        let scoped = std::env::var("SNIPER_SHOT_SCOPED").is_ok_and(|v| v == "1");
+        let on = |name: &str| std::env::var(name).is_ok_and(|v| v == "1");
         app.insert_resource(AutoShot {
             path,
-            scoped,
+            scoped: on("SNIPER_SHOT_SCOPED"),
+            aim: on("SNIPER_SHOT_AIM"),
             taken: false,
         })
         .insert_resource(PauseOnFocusLoss(false))
@@ -58,13 +62,27 @@ mod autoshot {
         mut shot: ResMut<AutoShot>,
         shooter: Option<ResMut<Shooter>>,
         mut exit: MessageWriter<AppExit>,
+        level: Option<Res<Level>>,
+        targets: Query<&Target>,
     ) {
         let t = time.elapsed_secs();
-        if shot.scoped
-            && t > SCOPE_AT_S
+        if t > SCOPE_AT_S
             && let Some(mut shooter) = shooter
         {
-            shooter.scoped = true;
+            shooter.scoped |= shot.scoped;
+            if shot.aim
+                && let Some(level) = level
+                && let Some(target) = targets.iter().min_by(|a, b| {
+                    let eye = level.layout.eye;
+                    a.feet.distance(eye).total_cmp(&b.feet.distance(eye))
+                })
+            {
+                let chest = target.feet + bevy::math::DVec3::Y * 1.2;
+                let d = (chest - level.layout.eye).normalize();
+                let yaw = (-d.x).atan2(-d.z) - shooter.facing_rad;
+                (shooter.aim.yaw, shooter.aim.target_yaw) = (yaw, yaw);
+                (shooter.aim.pitch, shooter.aim.target_pitch) = (d.y.asin(), d.y.asin());
+            }
         }
         if t > SHOT_AT_S && !shot.taken {
             shot.taken = true;
