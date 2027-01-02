@@ -1,0 +1,118 @@
+// Feel tunables for aiming, the scope, sway, breath, recoil and shots.
+// Values are the browser prototype's unless a comment says otherwise.
+// Angles in radians unless the name ends in _deg; times in seconds.
+FeelDef(
+    camera: (
+        base_fov_deg: 70.0,
+        fov_ease_per_s: 14.0,
+        near_m: 0.05,
+        far_m: 3600.0,
+    ),
+    mouse: (
+        // Prototype: 0.0021 rad per CSS pixel. Native raw counts may feel different; tune in playtest.
+        rad_per_count: 0.0021,
+        sensitivity: 1.0,
+        scoped_sensitivity: 1.0,
+        invert_y: false,
+        // Spec: no smoothing by default (the prototype defaulted to Low).
+        smoothing: Off,
+        smoothing_low_per_s: 45.0,
+        smoothing_high_per_s: 18.0,
+        web_spike_counts: 300.0,
+        key_counts_per_s: 420.0,
+    ),
+    aim: (
+        // Spec: +-100 deg yaw, -69..+34 deg pitch (prototype: +-1.75, -1.2..0.6 rad).
+        yaw_limit_deg: 100.0,
+        pitch_min_deg: -69.0,
+        pitch_max_deg: 34.0,
+        initial_look_height_m: 10.0,
+    ),
+    scope: (
+        magnifications: [2, 4, 8, 12, 16],
+        fov_divisor: 2.2,
+        long_range_m: 300.0,
+        near_index: 2,
+        far_index: 3,
+        radius_frac: 0.47,
+        // Reticle drawing, logical px unless noted. Dots sit at true milliradians.
+        // The prototype's 1.2 px line and 2.8 px dots were nearly invisible here.
+        reticle: (
+            line_px: 1.0,
+            post_px: 6.0,
+            top_post_px: 3.0,
+            // The thick posts start at `inner_mils`, at least `inner_min_px` out,
+            // and never beyond `inner_frac` of the scope radius.
+            inner_frac: 0.62,
+            inner_mils: 10.0,
+            inner_min_px: 60.0,
+            max_mils: 20,
+            // Dot diameter: 2 * this * mil size, kept within `dot_diameter_px`,
+            // then capped at `dot_max_spacing_frac` of the gap between dots.
+            dot_radius_per_mil: 0.15,
+            dot_diameter_px: (5.0, 8.0),
+            dot_max_spacing_frac: 0.6,
+            centre_dot_px: 3.0,
+            half_mark_px: 8.0,
+            label_px: 11.0,
+        ),
+    ),
+    sway: (
+        scoped_rad: 0.0017,
+        hip_rad: 0.0007,
+        hold_scale: 0.06,
+        exhausted_scale: 2.4,
+        ease_per_s: 4.0,
+        // Rates are radians per second, as in the prototype (the spec's "Hz" is a slip).
+        yaw: [
+            (rate: 0.83, phase: 0.0, amp: 0.6),
+            (rate: 1.97, phase: 0.7, amp: 0.3),
+            (rate: 3.1, phase: 2.0, amp: 0.1),
+        ],
+        pitch: [
+            (rate: 1.21, phase: 1.1, amp: 0.4),
+            (rate: 0.57, phase: 0.0, amp: 0.3),
+            (rate: 1.5, phase: 0.0, amp: 0.6, breathing: true),
+        ],
+    ),
+    breath: (
+        mode: Hold,
+        hold_s: 4.0,
+        refill_s: 3.5,
+        exhausted_refill_s: 6.0,
+        exhausted_s: 3.0,
+        recover_lungs: 0.35,
+    ),
+    recoil: (
+        scoped_rad: 0.016,
+        hip_rad: 0.04,
+        yaw_jitter_rad: 0.008,
+        decay_per_s: 6.0,
+    ),
+    shot: (
+        hip_cone_rad: 0.007,
+        max_flight_s: 4.0,
+        floor_y_m: -2.0,
+    ),
+    fx: (
+        tracer_length_m: 1.2,
+        tracer_radius_m: 0.03,
+        impact_marker_s: 6.0,
+        impact_marker_size_m: 0.25,
+        hit_marker_s: 0.45,
+        toast_s: 2.6,
+    ),
+    // Milestone 3 grey-box only: seeded boxes in the level's range band.
+    greybox: (
+        buildings: 7,
+        arc_deg: 80.0,
+        width_m: (8.0, 18.0),
+        depth_m: (8.0, 18.0),
+        height_m: (6.0, 20.0),
+        roof_margin_m: 1.0,
+        eye_above_roof_m: 1.0,
+        nest_half_width_m: 3.0,
+        min_patrol_m: 3.0,
+        ground_half_extent_m: 1500.0,
+    ),
+)

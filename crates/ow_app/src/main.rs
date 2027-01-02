@@ -1,64 +1,98 @@
 use bevy::prelude::*;
-use ow_core::GameData;
-
-/// The game's data files, available to every system.
-#[derive(Resource, Deref)]
-pub struct Data(pub GameData);
-
-/// Loads the embedded game data into the `Data` resource. Panics with the
-/// file and reason if a data file is malformed, since the game cannot run without it.
-pub struct DataPlugin;
-
-impl Plugin for DataPlugin {
-    fn build(&self, app: &mut App) {
-        let data = GameData::embedded().unwrap_or_else(|e| panic!("game data failed to load: {e}"));
-        info!(
-            "loaded {} weapons, {} upgrades, {} levels",
-            data.weapons.len(),
-            data.upgrades.len(),
-            data.levels.len()
-        );
-        app.insert_resource(Data(data));
-    }
-}
+use ow_game::GamePlugin;
 
 fn main() {
-    App::new()
-        .add_plugins(DefaultPlugins.set(WindowPlugin {
-            primary_window: Some(Window {
-                title: "Sniper Ops".into(),
-                // Web: size the canvas to the page instead of a fixed 1280×720.
-                fit_canvas_to_parent: true,
-                ..default()
-            }),
+    let mut app = App::new();
+    app.add_plugins(DefaultPlugins.set(WindowPlugin {
+        primary_window: Some(Window {
+            title: "Sniper Ops".into(),
+            // Web: size the canvas to the page instead of a fixed 1280x720.
+            fit_canvas_to_parent: true,
             ..default()
-        }))
-        .add_plugins(DataPlugin)
-        .insert_resource(ClearColor(Color::srgb(0.043, 0.055, 0.067)))
-        .add_systems(Startup, setup)
-        .run();
+        }),
+        ..default()
+    }))
+    .add_plugins(GamePlugin)
+    .insert_resource(ClearColor(Color::srgb(0.62, 0.72, 0.80)));
+    #[cfg(not(target_arch = "wasm32"))]
+    autoshot::add(&mut app);
+    app.run();
 }
 
-fn setup(mut commands: Commands, data: Res<Data>) {
-    commands.spawn(Camera3d::default());
-    commands.spawn(Text::new(format!(
-        "Sniper Ops - foundation build\n{} levels, {} rifles loaded",
-        data.levels.len(),
-        data.weapons.len()
-    )));
-}
+/// Build-box visual check: `SNIPER_SHOT=out.png` saves a screenshot after a few
+/// seconds and quits. `SNIPER_SHOT_SCOPED=1` scopes in first;
+/// `SNIPER_SHOT_AIM=1` points at the nearest target.
+#[cfg(not(target_arch = "wasm32"))]
+mod autoshot {
+    use bevy::prelude::*;
+    use bevy::render::view::screenshot::{Screenshot, save_to_disk};
+    use ow_game::aim::Shooter;
+    use ow_game::controls::PauseOnFocusLoss;
+    use ow_game::level::{Level, Target};
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+    /// Seconds before scoping in, taking the shot, and quitting.
+    const SCOPE_AT_S: f32 = 2.0;
+    const SHOT_AT_S: f32 = 4.0;
+    const QUIT_AT_S: f32 = 6.0;
 
-    #[test]
-    fn data_plugin_inserts_game_data() {
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, DataPlugin));
-        app.update();
-        let data = app.world().get_resource::<Data>().expect("Data resource");
-        assert_eq!(data.levels.len(), 4);
-        assert!(data.weapon("m24").is_some());
+    #[derive(Resource)]
+    struct AutoShot {
+        path: String,
+        scoped: bool,
+        aim: bool,
+        taken: bool,
+    }
+
+    pub fn add(app: &mut App) {
+        let Ok(path) = std::env::var("SNIPER_SHOT") else { return };
+        let on = |name: &str| std::env::var(name).is_ok_and(|v| v == "1");
+        app.insert_resource(AutoShot {
+            path,
+            scoped: on("SNIPER_SHOT_SCOPED"),
+            aim: on("SNIPER_SHOT_AIM"),
+            taken: false,
+        })
+        .insert_resource(PauseOnFocusLoss(false))
+        .add_systems(Update, run);
+    }
+
+    fn run(
+        mut commands: Commands,
+        time: Res<Time<Real>>,
+        mut shot: ResMut<AutoShot>,
+        shooter: Option<ResMut<Shooter>>,
+        mut exit: MessageWriter<AppExit>,
+        level: Option<Res<Level>>,
+        targets: Query<&Target>,
+    ) {
+        let t = time.elapsed_secs();
+        if t > SCOPE_AT_S
+            && let Some(mut shooter) = shooter
+        {
+            shooter.scoped |= shot.scoped;
+            if shot.aim
+                && let Some(level) = level
+                && let Some(target) = targets.iter().min_by(|a, b| {
+                    let eye = level.layout.eye;
+                    a.feet.distance(eye).total_cmp(&b.feet.distance(eye))
+                })
+            {
+                let chest = target.feet + bevy::math::DVec3::Y * 1.2;
+                let d = (chest - level.layout.eye).normalize();
+                let yaw = (-d.x).atan2(-d.z) - shooter.facing_rad;
+                (shooter.aim.yaw, shooter.aim.target_yaw) = (yaw, yaw);
+                (shooter.aim.pitch, shooter.aim.target_pitch) = (d.y.asin(), d.y.asin());
+            }
+        }
+        if t > SHOT_AT_S && !shot.taken {
+            shot.taken = true;
+            info!("autoshot: saving {}", shot.path);
+            commands
+                .spawn(Screenshot::primary_window())
+                .observe(save_to_disk(shot.path.clone()));
+        }
+        if t > QUIT_AT_S {
+            exit.write(AppExit::Success);
+        }
     }
 }

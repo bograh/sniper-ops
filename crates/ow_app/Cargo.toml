@@ -10,7 +10,7 @@ name = "sniper-ops"
 path = "src/main.rs"
 
 [dependencies]
-ow_core.workspace = true
+ow_game.workspace = true
 bevy.workspace = true
 
 # The web build renders with WebGPU only (spec: WebGL2 is not supported).
